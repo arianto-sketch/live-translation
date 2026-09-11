@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live Translation — Jepang → Indonesia</title>
+  <meta name="description" content="Transkripsi mikrofon bahasa Jepang dan terjemahan langsung, berjalan sepenuhnya di browser.">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎙️</text></svg>">
+</head>
+<body>
+  <div id="unsupported" class="banner banner-error" hidden>
+    <strong>⚠ Browser tidak didukung.</strong>
+    Aplikasi ini memakai Web Speech API yang hanya berjalan di <strong>Chrome atau Edge versi desktop</strong>.
+    Silakan buka halaman ini di salah satu browser tersebut.
+  </div>
+
+  <header class="controls">
+    <div class="controls-row">
+      <button id="btnToggle" class="btn btn-primary" type="button">
+        <span class="btn-dot"></span><span id="btnToggleLabel">Mulai</span>
+      </button>
+
+      <label class="field">
+        <span class="field-label">Terjemahkan ke</span>
+        <select id="selTarget">
+          <option value="id">Indonesia</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Ukuran font</span>
+        <select id="selFont"></select>
+      </label>
+
+      <label class="field field-key">
+        <span class="field-label">Gemini API key</span>
+        <span class="key-wrap">
+          <input id="inpKey" type="password" placeholder="Tempel API key di sini" autocomplete="off" spellcheck="false">
+          <button id="btnKeyShow" class="btn btn-ghost btn-xs" type="button" aria-label="Tampilkan API key">Lihat</button>
+        </span>
+      </label>
+
+      <div class="spacer"></div>
+
+      <button id="btnGlossary" class="btn btn-ghost" type="button">Glossary</button>
+      <button id="btnCopy" class="btn btn-ghost" type="button">Salin</button>
+      <button id="btnTxt" class="btn btn-ghost" type="button">.txt</button>
+      <button id="btnSrt" class="btn btn-ghost" type="button">.srt</button>
+      <button id="btnClear" class="btn btn-ghost btn-danger" type="button">Bersihkan</button>
+    </div>
+
+    <div id="glossaryPanel" class="glossary-panel" hidden>
+      <label for="txtGlossary">
+        Satu istilah per baris. Tulis <code>istilah</code> untuk dibiarkan apa adanya,
+        atau <code>istilah = padanan</code> untuk memaksa terjemahan tertentu.
+      </label>
+      <textarea id="txtGlossary" rows="6" spellcheck="false"></textarea>
+      <div class="glossary-actions">
+        <button id="btnGlossarySave" class="btn btn-primary btn-xs" type="button">Simpan glossary</button>
+        <span id="glossaryHint" class="hint"></span>
+      </div>
+    </div>
+
+    <div id="banner" class="banner" hidden></div>
+  </header>
+
+  <main id="scroller" class="scroller">
+    <div class="head-row">
+      <div class="head-cell">日本語 — Transkrip</div>
+      <div class="head-cell" id="headTarget">Terjemahan</div>
+    </div>
+
+    <div id="rows" class="rows" aria-live="polite"></div>
+
+    <div id="interimRow" class="row row-interim" hidden>
+      <div class="cell cell-src"><span id="interimText"></span><span class="caret"></span></div>
+      <div class="cell cell-dst"></div>
+    </div>
+
+    <p id="empty" class="empty">
+      Tekan <strong>Mulai</strong>, izinkan akses mikrofon, lalu bicara dalam bahasa Jepang.
+      Transkrip muncul di kiri, terjemahan di kanan.
+    </p>
+  </main>
+
+  <button id="btnJump" class="jump" type="button" hidden>↓ Baris baru</button>
+
+  <footer class="statusbar">
+    <span id="status" class="status">● Siap</span>
+    <span class="spacer"></span>
+    <span id="meta" class="status-meta"></span>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
