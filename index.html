@@ -34,6 +34,11 @@
         <select id="selFont"></select>
       </label>
 
+      <label class="field">
+        <span class="field-label" title="Berapa lama menunggu hening sebelum potongan kalimat dikirim">Jeda kalimat</span>
+        <select id="selSilence"></select>
+      </label>
+
       <label class="field field-key">
         <span class="field-label">Gemini API key</span>
         <span class="key-wrap">
@@ -44,23 +49,41 @@
 
       <div class="spacer"></div>
 
-      <button id="btnGlossary" class="btn btn-ghost" type="button">Glossary</button>
+      <button id="btnMeeting" class="btn btn-ghost" type="button">Rapat</button>
       <button id="btnCopy" class="btn btn-ghost" type="button">Salin</button>
       <button id="btnTxt" class="btn btn-ghost" type="button">.txt</button>
       <button id="btnSrt" class="btn btn-ghost" type="button">.srt</button>
       <button id="btnClear" class="btn btn-ghost btn-danger" type="button">Bersihkan</button>
     </div>
 
-    <div id="glossaryPanel" class="glossary-panel" hidden>
+    <div id="meetingPanel" class="meeting-panel" hidden>
+      <div class="meeting-row">
+        <label class="field">
+          <span class="field-label">Profil rapat</span>
+          <select id="selProfile"></select>
+        </label>
+        <label class="field">
+          <span class="field-label">Nama profil</span>
+          <input id="inpProfileName" placeholder="mis. Weekly Client X" spellcheck="false">
+        </label>
+        <button id="btnProfileSave" class="btn btn-primary btn-xs" type="button">Simpan</button>
+        <button id="btnProfileNew" class="btn btn-ghost btn-xs" type="button">Simpan sebagai baru</button>
+        <button id="btnProfileDelete" class="btn btn-ghost btn-xs btn-danger" type="button">Hapus</button>
+        <span id="meetingHint" class="hint"></span>
+      </div>
+
+      <label for="txtBriefing">
+        <strong>Briefing rapat</strong> — topik, nama peserta, nama produk, singkatan internal.
+        Ikut dikirim ke Gemini sebagai konteks di setiap kalimat, dan tidak pernah ikut muncul di hasil terjemahan.
+      </label>
+      <textarea id="txtBriefing" rows="4" spellcheck="false"
+        placeholder="Rapat mingguan proyek Hando bersama PT Sakura. Peserta: Tanaka-san (CTO), Yamada-san (PM), Arianto (LOGIQUE).&#10;Membahas migrasi database dan jadwal UAT."></textarea>
+
       <label for="txtGlossary">
-        Satu istilah per baris. Tulis <code>istilah</code> untuk dibiarkan apa adanya,
+        <strong>Glossary</strong> — satu istilah per baris. Tulis <code>istilah</code> untuk dibiarkan apa adanya,
         atau <code>istilah = padanan</code> untuk memaksa terjemahan tertentu.
       </label>
-      <textarea id="txtGlossary" rows="6" spellcheck="false"></textarea>
-      <div class="glossary-actions">
-        <button id="btnGlossarySave" class="btn btn-primary btn-xs" type="button">Simpan glossary</button>
-        <span id="glossaryHint" class="hint"></span>
-      </div>
+      <textarea id="txtGlossary" rows="4" spellcheck="false"></textarea>
     </div>
 
     <div id="banner" class="banner" hidden></div>

@@ -10,6 +10,7 @@
 import { CONFIG } from './config.js';
 import { getCachedModel, setCachedModel, getCachedMode, setCachedMode } from './storage.js';
 import { glossaryPromptBlock } from './glossary.js';
+import { briefingPromptBlock } from './meeting.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -35,14 +36,20 @@ function buildSystemPrompt(targetName) {
     '- Istilah teknis, nama produk, nama perusahaan, dan singkatan berbahasa Inggris dibiarkan apa adanya.',
     '- Angka, satuan, tanggal, dan nama diri disalin persis.',
     '- Kalau masukan bukan kalimat bermakna (gumaman, potongan bunyi, atau kosong), kembalikan string kosong. Jangan mengarang.',
-  ].join('\n') + glossaryPromptBlock();
+  ].join('\n') + briefingPromptBlock() + glossaryPromptBlock();
 }
 
 function buildUserPrompt(text, context) {
   const parts = [];
   if (context && context.length) {
-    parts.push('Konteks percakapan sebelumnya (JANGAN diterjemahkan ulang, hanya untuk menyambung makna):');
-    context.forEach((c, i) => parts.push(`${i + 1}. ${c}`));
+    // Terjemahan sebelumnya ikut dikirim, bukan hanya kalimat Jepangnya: itu yang
+    // membuat istilah dan nama diri konsisten sepanjang rapat.
+    parts.push('Kalimat sebelumnya beserta terjemahan yang sudah dipakai (JANGAN diterjemahkan ulang, hanya untuk menyambung makna dan menjaga konsistensi istilah):');
+    context.forEach((c, i) => {
+      const jp = typeof c === 'string' ? c : c.jp;
+      const tr = typeof c === 'string' ? '' : c.tr;
+      parts.push(tr ? `${i + 1}. ${jp} -> ${tr}` : `${i + 1}. ${jp}`);
+    });
     parts.push('');
   }
   parts.push('Terjemahkan HANYA kalimat di antara penanda berikut:');

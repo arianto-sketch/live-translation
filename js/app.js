@@ -6,6 +6,7 @@ import * as store from './storage.js';
 import { MicSTT, isSTTSupported } from './mic-stt.js';
 import { Translator } from './translator.js';
 import { getGlossary, setGlossary, parseGlossaryText, glossaryToText } from './glossary.js';
+import * as meeting from './meeting.js';
 import * as ui from './ui.js';
 
 const state = {
@@ -17,9 +18,10 @@ const state = {
   countdownTimer: null,
   countdownUntil: 0,
   saveTimer: null,
-  pendingFinal: null,
-  debounceTimer: null,
+  segment: null,       // potongan kalimat yang sedang dikumpulkan
+  segmentTimer: null,
   clearArmed: false,
+  hintTimer: null,
 };
 
 let stt = null;
@@ -37,12 +39,16 @@ function init() {
   ui.bindElements();
   ui.initAutoScroll();
   buildFontOptions();
+  buildSilenceOptions();
   applySettings();
 
   ui.els.inpKey.value = store.getApiKey();
   translator.setApiKey(ui.els.inpKey.value);
   translator.setTarget(state.settings.target);
-  ui.els.txtGlossary.value = glossaryToText(getGlossary());
+  refreshProfileSelect();
+  const activeProfile = meeting.getActiveProfile();
+  ui.els.txtBriefing.value = activeProfile ? activeProfile.briefing : '';
+  ui.els.txtGlossary.value = activeProfile ? activeProfile.glossaryText : glossaryToText(getGlossary());
 
   state.rows = store.getTranscript();
   ui.renderAll(state.rows);
@@ -80,10 +86,18 @@ function buildFontOptions() {
   ui.els.selFont.innerHTML = CONFIG.FONT_SIZES.map((s) => `<option value="${s}">${s}px</option>`).join('');
 }
 
+function buildSilenceOptions() {
+  const label = { 800: '0,8 dtk — cepat', 1500: '1,5 dtk — rapat', 2500: '2,5 dtk — mic ruangan' };
+  ui.els.selSilence.innerHTML = CONFIG.SEGMENT_SILENCE_OPTIONS
+    .map((ms) => `<option value="${ms}">${label[ms] || `${ms} ms`}</option>`)
+    .join('');
+}
+
 function applySettings() {
-  const { target, fontSize } = state.settings;
+  const { target, fontSize, segmentSilenceMs } = state.settings;
   ui.els.selTarget.value = target;
   ui.els.selFont.value = String(fontSize);
+  ui.els.selSilence.value = String(segmentSilenceMs);
   document.documentElement.style.setProperty('--transcript-size', `${fontSize}px`);
   ui.els.headTarget.textContent = `Terjemahan — ${CONFIG.TARGET_LANGS[target].label}`;
 }
@@ -104,6 +118,10 @@ function wireControls() {
     applySettings();
   });
 
+  ui.els.selSilence.addEventListener('change', (e) => {
+    state.settings = store.setSettings({ segmentSilenceMs: Number(e.target.value) });
+  });
+
   ui.els.inpKey.addEventListener('change', onApiKeyChange);
   ui.els.inpKey.addEventListener('blur', onApiKeyChange);
 
@@ -113,15 +131,14 @@ function wireControls() {
     ui.els.btnKeyShow.textContent = showing ? 'Lihat' : 'Tutup';
   });
 
-  ui.els.btnGlossary.addEventListener('click', () => {
-    ui.els.glossaryPanel.hidden = !ui.els.glossaryPanel.hidden;
+  ui.els.btnMeeting.addEventListener('click', () => {
+    ui.els.meetingPanel.hidden = !ui.els.meetingPanel.hidden;
   });
 
-  ui.els.btnGlossarySave.addEventListener('click', () => {
-    const list = setGlossary(parseGlossaryText(ui.els.txtGlossary.value));
-    ui.els.glossaryHint.textContent = `Tersimpan — ${list.length} istilah.`;
-    setTimeout(() => { ui.els.glossaryHint.textContent = ''; }, 2500);
-  });
+  ui.els.selProfile.addEventListener('change', (e) => loadProfile(e.target.value));
+  ui.els.btnProfileSave.addEventListener('click', () => saveProfile(ui.els.selProfile.value));
+  ui.els.btnProfileNew.addEventListener('click', () => saveProfile(''));
+  ui.els.btnProfileDelete.addEventListener('click', onDeleteProfile);
 
   ui.els.btnCopy.addEventListener('click', async () => {
     if (!state.rows.length) return;
@@ -144,6 +161,75 @@ function wireControls() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') persist(true);
   });
+}
+
+/* ---------- Profil rapat ---------- */
+
+function refreshProfileSelect() {
+  const profiles = meeting.listProfiles();
+  const active = meeting.getActiveProfile();
+  ui.els.selProfile.innerHTML = ['<option value="">— Tanpa profil —</option>']
+    .concat(profiles.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`))
+    .join('');
+  ui.els.selProfile.value = active ? active.id : '';
+  ui.els.inpProfileName.value = active ? active.name : '';
+  ui.els.btnProfileDelete.disabled = !active;
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+function loadProfile(id) {
+  const profile = meeting.setActiveProfile(id);
+  if (profile) {
+    ui.els.inpProfileName.value = profile.name;
+    ui.els.txtBriefing.value = profile.briefing;
+    ui.els.txtGlossary.value = profile.glossaryText;
+    setGlossary(parseGlossaryText(profile.glossaryText));
+    meetingHint(`Profil "${profile.name}" dimuat.`);
+  } else {
+    ui.els.inpProfileName.value = '';
+    meetingHint('Tanpa profil — briefing dan glossary di bawah tetap dipakai.');
+  }
+  ui.els.btnProfileDelete.disabled = !profile;
+}
+
+function saveProfile(id) {
+  // Glossary selalu disimpan, ada profil atau tidak.
+  const list = setGlossary(parseGlossaryText(ui.els.txtGlossary.value));
+  const name = ui.els.inpProfileName.value.trim();
+
+  if (!id && !name) {
+    meetingHint(`Glossary tersimpan (${list.length} istilah). Isi nama profil untuk menyimpan briefing.`);
+    return;
+  }
+
+  const saved = meeting.saveProfile({
+    id,
+    name,
+    briefing: ui.els.txtBriefing.value,
+    glossaryText: ui.els.txtGlossary.value,
+  });
+  refreshProfileSelect();
+  meetingHint(`Profil "${saved.name}" tersimpan — ${list.length} istilah glossary.`);
+}
+
+function onDeleteProfile() {
+  const id = ui.els.selProfile.value;
+  if (!id) return;
+  meeting.deleteProfile(id);
+  ui.els.txtBriefing.value = '';
+  refreshProfileSelect();
+  meetingHint('Profil dihapus.');
+}
+
+function meetingHint(text) {
+  ui.els.meetingHint.textContent = text;
+  clearTimeout(state.hintTimer);
+  state.hintTimer = setTimeout(() => { ui.els.meetingHint.textContent = ''; }, 3500);
 }
 
 async function onApiKeyChange() {
@@ -189,7 +275,8 @@ function onClear() {
   state.clearArmed = false;
   ui.els.btnClear.textContent = 'Bersihkan';
   state.rows = [];
-  state.pendingFinal = null;
+  clearTimeout(state.segmentTimer);
+  state.segment = null;
   translator.clear();
   store.clearTranscript();
   ui.renderAll(state.rows);
@@ -199,7 +286,7 @@ function onClear() {
 function toggleListening() {
   if (!stt) return;
   if (stt.isListening) {
-    flushPending();
+    flushSegment();
     stt.stop();
   } else {
     ui.hideBanner();
@@ -242,35 +329,50 @@ function handleMicError(code, info = {}) {
   renderStatus();
 }
 
+// Web Speech API memotong hasil `final` di tempat yang sembarangan — sering di
+// tengah kalimat saat pembicara menarik napas. Untuk rapat, potongan itu
+// disatukan dulu sampai kalimatnya utuh, baru dikirim ke Gemini. Sebuah segmen
+// dikirim kalau salah satu terpenuhi:
+//   a. berakhir dengan tanda akhir kalimat Jepang (。！？)
+//   b. sudah melewati SEGMENT_MAX_CHARS (monolog tanpa titik)
+//   c. hening selama ambang yang dipilih user (mic ruangan butuh lebih longgar)
+//   d. user menekan Berhenti
 function handleFinal({ text, startedAt, endedAt }) {
   const clean = text.trim();
   if (!clean) return;
 
-  clearTimeout(state.debounceTimer);
+  clearTimeout(state.segmentTimer);
 
-  let merged = clean;
-  let start = startedAt;
-  if (state.pendingFinal) {
-    merged = `${state.pendingFinal.text}${clean}`;
-    start = state.pendingFinal.startedAt;
-    state.pendingFinal = null;
-  }
+  const buf = state.segment;
+  state.segment = {
+    text: buf ? `${buf.text}${clean}` : clean,
+    startedAt: buf ? buf.startedAt : startedAt,
+    endedAt: endedAt || Date.now(),
+  };
 
-  // Kalimat pendek ditahan sebentar supaya tidak boros satu request per gumaman.
-  if (merged.length < CONFIG.SHORT_TEXT_CHARS) {
-    state.pendingFinal = { text: merged, startedAt: start, endedAt };
-    state.debounceTimer = setTimeout(flushPending, CONFIG.DEBOUNCE_MS);
-    return;
-  }
+  if (CONFIG.SENTENCE_END_RE.test(state.segment.text)) return flushSegment('kalimat utuh');
+  if (state.segment.text.length >= CONFIG.SEGMENT_MAX_CHARS) return flushSegment('terlalu panjang');
 
-  commitRow(merged, start, endedAt);
+  state.segmentTimer = setTimeout(() => flushSegment('hening'), state.settings.segmentSilenceMs);
+  renderStatus();
+  return undefined;
 }
 
-function flushPending() {
-  clearTimeout(state.debounceTimer);
-  const p = state.pendingFinal;
-  state.pendingFinal = null;
-  if (p && p.text.trim()) commitRow(p.text.trim(), p.startedAt, p.endedAt);
+function flushSegment() {
+  clearTimeout(state.segmentTimer);
+  state.segmentTimer = null;
+  const seg = state.segment;
+  state.segment = null;
+  if (!seg) return;
+
+  const text = seg.text.trim();
+  // Potongan sangat pendek yang berdiri sendiri hampir selalu gumaman ("えー", "はい")
+  // yang tidak ada gunanya diterjemahkan dan tetap memakan kuota.
+  if (text.length < CONFIG.SEGMENT_MIN_CHARS) {
+    renderStatus();
+    return;
+  }
+  commitRow(text, seg.startedAt, seg.endedAt);
 }
 
 function commitRow(jp, startedAt, endedAt) {
@@ -294,7 +396,9 @@ function commitRow(jp, startedAt, endedAt) {
 function contextFor(row) {
   const idx = state.rows.indexOf(row);
   const from = Math.max(0, idx - CONFIG.CONTEXT_LINES);
-  return state.rows.slice(from, idx).map((r) => r.jp);
+  return state.rows
+    .slice(from, idx)
+    .map((r) => ({ jp: r.jp, tr: r.state === 'done' ? r.translation : '' }));
 }
 
 function enqueue(row) {
