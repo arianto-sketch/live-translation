@@ -33,7 +33,14 @@ Tanpa backend, tanpa build step, tanpa framework. Deploy ke GitHub Pages.
    memanggil `ListModels` dengan API key user lalu memilih kandidat Flash pertama
    yang benar-benar ada di akun itu. `js/config.js` hanya menyimpan urutan
    preferensi + fallback. Kalau model 404, cache dihapus dan resolve diulang.
-5. **Teks hilang saat gagal.** Tidak boleh terjadi: baris gagal sementara diantre
+5. **Payload ditolak model tertentu.** `thinkingConfig` tidak dikenal model lama,
+   dan sebagian model tidak menerima `systemInstruction`. Google membalas keduanya
+   dengan 400 `Request contains an invalid argument.` yang generik — tidak menyebut
+   field apa pun — jadi pencocokan pesan error tidak bisa dipakai. Payload
+   diturunkan bertahap (penuh → tanpa `thinkingConfig` → tanpa `systemInstruction`,
+   system prompt digabung ke isi pesan) sampai diterima, lalu tingkat yang berhasil
+   disimpan di `localStorage` supaya tidak menebak ulang tiap kalimat.
+6. **Teks hilang saat gagal.** Tidak boleh terjadi: baris gagal sementara diantre
    ulang di depan (urutan kalimat terjaga); gagal permanen tetap tampil dengan
    tombol "coba lagi".
 

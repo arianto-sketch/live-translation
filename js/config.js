@@ -60,4 +60,5 @@ export const STORAGE_KEYS = {
   TRANSCRIPT: 'lt.transcript',
   GLOSSARY: 'lt.glossary',
   MODEL: 'lt.resolvedModel',
+  MODE: 'lt.payloadMode',
 };

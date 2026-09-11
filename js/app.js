@@ -153,6 +153,7 @@ async function onApiKeyChange() {
 
   store.setApiKey(key);
   store.setCachedModel(null);
+  store.setCachedMode(0); // model baru bisa menerima payload penuh lagi
   translator.setApiKey(key);
 
   if (!key) {

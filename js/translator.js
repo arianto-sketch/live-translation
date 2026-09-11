@@ -8,10 +8,13 @@
 //     gagal permanen -> baris ditandai error dan bisa dicoba lagi manual.
 
 import { CONFIG } from './config.js';
-import { getCachedModel, setCachedModel } from './storage.js';
+import { getCachedModel, setCachedModel, getCachedMode, setCachedMode } from './storage.js';
 import { glossaryPromptBlock } from './glossary.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Tingkat kompatibilitas payload tertinggi (lihat _buildPayload).
+const MAX_COMPAT_MODE = 2;
 
 export class TranslationError extends Error {
   constructor(message, { retryable = false, code = '' } = {}) {
@@ -71,6 +74,21 @@ async function fetchJSON(url, options = {}) {
   }
 }
 
+/** Ambil penjelasan field yang ditolak dari body error Gemini, kalau ada. */
+function fieldViolationsFromBody(body) {
+  const details = body && body.error && body.error.details;
+  if (!Array.isArray(details)) return '';
+  const out = [];
+  for (const d of details) {
+    if (!d || !Array.isArray(d.fieldViolations)) continue;
+    for (const v of d.fieldViolations) {
+      const bit = [v.field, v.description].filter(Boolean).join(': ');
+      if (bit) out.push(bit);
+    }
+  }
+  return out.length ? ` (${out.join('; ')})` : '';
+}
+
 /** Ambil retryDelay dari body error Gemini ("21s") kalau ada. */
 function retryDelayFromBody(body) {
   const details = body && body.error && body.error.details;
@@ -91,7 +109,7 @@ export class Translator {
     this.apiKey = '';
     this.targetName = CONFIG.TARGET_LANGS[CONFIG.DEFAULT_TARGET].name;
     this.model = getCachedModel();
-    this.noThinking = true; // dimatikan otomatis kalau model menolak parameternya
+    this.mode = getCachedMode(); // tingkat kompatibilitas payload yang terbukti jalan
     this.queue = [];
     this.running = false;
   }
@@ -100,6 +118,7 @@ export class Translator {
     if (key !== this.apiKey) {
       this.apiKey = key || '';
       this.model = getCachedModel();
+      this.mode = getCachedMode();
     }
   }
 
@@ -201,44 +220,63 @@ export class Translator {
     this._pump();
   }
 
-  async _request(job) {
-    if (!this.apiKey) throw new TranslationError('API key belum diisi', { code: 'no-key' });
-    const model = await this.resolveModel();
+  /**
+   * Tidak semua model menerima payload yang sama. `thinkingConfig` ditolak model
+   * lama, dan sebagian model tidak mengenal `systemInstruction`. Google membalas
+   * keduanya dengan 400 "Request contains an invalid argument" yang generik —
+   * tidak menyebut field apa pun — jadi jangan mencocokkan pesan error.
+   * Sebagai gantinya payload diturunkan bertahap sampai diterima, lalu mode yang
+   * berhasil diingat supaya tidak mengulang tebakan tiap kalimat.
+   *   0 = systemInstruction + thinkingConfig
+   *   1 = systemInstruction saja
+   *   2 = tanpa keduanya (system prompt digabung ke isi pesan)
+   */
+  _buildPayload(job, mode) {
+    const sys = buildSystemPrompt(this.targetName);
+    const user = buildUserPrompt(job.text, job.context);
+
+    const generationConfig = { temperature: 0.2, topP: 0.9, maxOutputTokens: 1024 };
+    if (mode === 0) generationConfig.thinkingConfig = { thinkingBudget: 0 };
 
     const payload = {
-      systemInstruction: { parts: [{ text: buildSystemPrompt(this.targetName) }] },
-      contents: [{ role: 'user', parts: [{ text: buildUserPrompt(job.text, job.context) }] }],
-      generationConfig: {
-        temperature: 0.2,
-        topP: 0.9,
-        maxOutputTokens: 1024,
-        ...(this.noThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-      },
+      contents: [{ role: 'user', parts: [{ text: mode >= 2 ? `${sys}\n\n${user}` : user }] }],
+      generationConfig,
     };
+    if (mode < 2) payload.systemInstruction = { parts: [{ text: sys }] };
+    return payload;
+  }
+
+  async _request(job, depth = 0) {
+    if (!this.apiKey) throw new TranslationError('API key belum diisi', { code: 'no-key' });
+    const model = await this.resolveModel();
 
     const url = `${CONFIG.GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
     const { res, body } = await fetchJSON(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(this._buildPayload(job, this.mode)),
     });
 
     if (!res.ok) {
-      const msg = String((body && body.error && body.error.message) || '');
-      // Model tidak kenal thinkingConfig → ulangi sekali tanpa parameter itu.
-      if (res.status === 400 && /thinking/i.test(msg) && this.noThinking) {
-        this.noThinking = false;
-        return this._request(job);
-      }
+      const err = this._httpError(res, body, model);
+
       // Model tidak ada / sudah pensiun → resolve ulang lewat ListModels.
-      if ((res.status === 404 || res.status === 400) && /model/i.test(msg) && !job._modelRetried) {
+      if ((res.status === 404 || res.status === 400) && /model/i.test(err.rawMessage) && !job._modelRetried) {
         job._modelRetried = true;
         setCachedModel(null);
         this.model = null;
         await this.resolveModel({ force: true });
-        return this._request(job);
+        return this._request(job, depth + 1);
       }
-      throw this._httpError(res, body);
+
+      // 400 lain → turunkan payload satu tingkat dan coba lagi.
+      if (res.status === 400 && err.code !== 'bad-key' && this.mode < MAX_COMPAT_MODE && depth < 3) {
+        this.mode += 1;
+        setCachedMode(this.mode);
+        return this._request(job, depth + 1);
+      }
+
+      throw err;
     }
 
     return this._extractText(body);
@@ -259,24 +297,30 @@ export class Translator {
     return text.replace(/^["'「『]+|["'」』]+$/g, '').trim();
   }
 
-  _httpError(res, body) {
+  _httpError(res, body, model = '') {
     const raw = String((body && body.error && body.error.message) || res.statusText || '');
     const status = res.status;
+    const tag = (err) => { err.rawMessage = raw; return err; };
 
     if (status === 429) {
-      const err = new TranslationError('Rate limit Gemini', { retryable: true, code: 'rate-limit' });
+      const err = tag(new TranslationError('Rate limit Gemini', { retryable: true, code: 'rate-limit' }));
       err.retryAfterMs = retryDelayFromBody(body);
       return err;
     }
     if (status >= 500) {
-      return new TranslationError(`Server Gemini bermasalah (${status})`, { retryable: true, code: 'server' });
+      return tag(new TranslationError(`Server Gemini bermasalah (${status})`, { retryable: true, code: 'server' }));
     }
     if (status === 400 && /api key not valid/i.test(raw)) {
-      return new TranslationError('API key tidak valid', { code: 'bad-key' });
+      return tag(new TranslationError('API key tidak valid', { code: 'bad-key' }));
     }
     if (status === 401 || status === 403) {
-      return new TranslationError('API key ditolak — cek key dan izin Generative Language API', { code: 'bad-key' });
+      return tag(new TranslationError('API key ditolak — cek key dan izin Generative Language API', { code: 'bad-key' }));
     }
-    return new TranslationError(raw || `Gagal (HTTP ${status})`, { code: `http-${status}` });
+
+    // Pesan 400 dari Gemini sering generik. Kalau ada fieldViolations, itulah
+    // satu-satunya petunjuk field mana yang ditolak — jangan dibuang.
+    const detail = fieldViolationsFromBody(body);
+    const where = model ? ` [${model}]` : '';
+    return tag(new TranslationError(`${raw || `Gagal (HTTP ${status})`}${detail}${where}`, { code: `http-${status}` }));
   }
 }

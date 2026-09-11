@@ -70,6 +70,13 @@ export const clearTranscript = () => remove(STORAGE_KEYS.TRANSCRIPT);
 export const getCachedModel = () => read(STORAGE_KEYS.MODEL, null);
 export const setCachedModel = (m) => (m ? write(STORAGE_KEYS.MODEL, m) : remove(STORAGE_KEYS.MODEL));
 
+// --- Tingkat kompatibilitas payload Gemini (lihat translator.js) ---
+export function getCachedMode() {
+  const v = read(STORAGE_KEYS.MODE, 0);
+  return Number.isInteger(v) && v >= 0 && v <= 2 ? v : 0;
+}
+export const setCachedMode = (m) => write(STORAGE_KEYS.MODE, m);
+
 // --- Glossary ---
 export const getStoredGlossary = () => read(STORAGE_KEYS.GLOSSARY, null);
 export const setStoredGlossary = (list) => write(STORAGE_KEYS.GLOSSARY, list);
