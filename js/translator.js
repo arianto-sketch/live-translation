@@ -1,0 +1,282 @@
+// translator.js — client Gemini: resolve model, antrean serial, exponential backoff.
+//
+// Aturan yang dipegang modul ini:
+//   - Hanya hasil `final` yang masuk ke sini (interim tidak pernah dikirim).
+//   - Satu antrean serial. Tidak pernah ada dua request jalan bersamaan,
+//     supaya rate limit free tier tidak langsung jebol.
+//   - Teks yang gagal TIDAK PERNAH dibuang. Gagal sementara -> antre ulang;
+//     gagal permanen -> baris ditandai error dan bisa dicoba lagi manual.
+
+import { CONFIG } from './config.js';
+import { getCachedModel, setCachedModel } from './storage.js';
+import { glossaryPromptBlock } from './glossary.js';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export class TranslationError extends Error {
+  constructor(message, { retryable = false, code = '' } = {}) {
+    super(message);
+    this.name = 'TranslationError';
+    this.retryable = retryable;
+    this.code = code;
+  }
+}
+
+function buildSystemPrompt(targetName) {
+  return [
+    `Anda adalah mesin penerjemah profesional dari bahasa Jepang ke ${targetName}.`,
+    'Aturan keluaran:',
+    `- Keluarkan HANYA hasil terjemahan dalam ${targetName}. Tanpa penjelasan, tanpa romaji, tanpa furigana, tanpa tanda kutip, tanpa label apa pun.`,
+    '- Jangan menambah atau mengurangi informasi, dan jangan merapikan isi pembicaraan.',
+    '- Pertahankan nada bicara (formal atau kasual) sedekat mungkin dengan sumbernya.',
+    '- Istilah teknis, nama produk, nama perusahaan, dan singkatan berbahasa Inggris dibiarkan apa adanya.',
+    '- Angka, satuan, tanggal, dan nama diri disalin persis.',
+    '- Kalau masukan bukan kalimat bermakna (gumaman, potongan bunyi, atau kosong), kembalikan string kosong. Jangan mengarang.',
+  ].join('\n') + glossaryPromptBlock();
+}
+
+function buildUserPrompt(text, context) {
+  const parts = [];
+  if (context && context.length) {
+    parts.push('Konteks percakapan sebelumnya (JANGAN diterjemahkan ulang, hanya untuk menyambung makna):');
+    context.forEach((c, i) => parts.push(`${i + 1}. ${c}`));
+    parts.push('');
+  }
+  parts.push('Terjemahkan HANYA kalimat di antara penanda berikut:');
+  parts.push('<<<');
+  parts.push(text);
+  parts.push('>>>');
+  return parts.join('\n');
+}
+
+async function fetchJSON(url, options = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CONFIG.REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { ...options, signal: controller.signal });
+    let body = null;
+    try {
+      body = await res.json();
+    } catch {
+      body = null;
+    }
+    return { res, body };
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      throw new TranslationError('Permintaan timeout', { retryable: true, code: 'timeout' });
+    }
+    throw new TranslationError('Tidak ada koneksi ke Gemini', { retryable: true, code: 'network' });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Ambil retryDelay dari body error Gemini ("21s") kalau ada. */
+function retryDelayFromBody(body) {
+  const details = body && body.error && body.error.details;
+  if (!Array.isArray(details)) return 0;
+  for (const d of details) {
+    if (d && typeof d.retryDelay === 'string') {
+      const m = d.retryDelay.match(/^(\d+(?:\.\d+)?)s$/);
+      if (m) return Math.round(parseFloat(m[1]) * 1000);
+    }
+  }
+  return 0;
+}
+
+export class Translator {
+  constructor({ onRowUpdate, onStatus } = {}) {
+    this.onRowUpdate = onRowUpdate || (() => {});
+    this.onStatus = onStatus || (() => {});
+    this.apiKey = '';
+    this.targetName = CONFIG.TARGET_LANGS[CONFIG.DEFAULT_TARGET].name;
+    this.model = getCachedModel();
+    this.noThinking = true; // dimatikan otomatis kalau model menolak parameternya
+    this.queue = [];
+    this.running = false;
+  }
+
+  setApiKey(key) {
+    if (key !== this.apiKey) {
+      this.apiKey = key || '';
+      this.model = getCachedModel();
+    }
+  }
+
+  setTarget(code) {
+    const lang = CONFIG.TARGET_LANGS[code] || CONFIG.TARGET_LANGS[CONFIG.DEFAULT_TARGET];
+    this.targetName = lang.name;
+  }
+
+  get pending() {
+    return this.queue.length + (this.running ? 1 : 0);
+  }
+
+  push(job) {
+    this.queue.push({ attempt: 0, ...job });
+    this.onRowUpdate(job.id, { state: 'queued' });
+    this._pump();
+  }
+
+  clear() {
+    this.queue = [];
+  }
+
+  /** Model dipilih dari ListModels dengan key user — bukan dari hardcode ingatan. */
+  async resolveModel({ force = false } = {}) {
+    if (this.model && !force) return this.model;
+    if (!this.apiKey) throw new TranslationError('API key belum diisi', { code: 'no-key' });
+
+    const url = `${CONFIG.GEMINI_API_BASE}/models?key=${encodeURIComponent(this.apiKey)}&pageSize=200`;
+    let list = [];
+    try {
+      const { res, body } = await fetchJSON(url);
+      if (!res.ok) throw this._httpError(res, body);
+      list = Array.isArray(body && body.models) ? body.models : [];
+    } catch (err) {
+      if (err instanceof TranslationError && err.code === 'network') {
+        this.model = CONFIG.GEMINI_MODEL_FALLBACK;
+        return this.model;
+      }
+      throw err;
+    }
+
+    const usable = list
+      .filter((m) => {
+        const methods = m.supportedGenerationMethods || m.supportedActions || null;
+        return methods ? methods.includes('generateContent') : true;
+      })
+      .map((m) => String(m.name || '').replace(/^models\//, ''))
+      .filter(Boolean);
+
+    const picked =
+      CONFIG.GEMINI_MODEL_CANDIDATES.find((c) => usable.includes(c)) ||
+      usable.find((n) => CONFIG.GEMINI_MODEL_PREFER_RE.test(n) && !CONFIG.GEMINI_MODEL_REJECT_RE.test(n)) ||
+      CONFIG.GEMINI_MODEL_FALLBACK;
+
+    this.model = picked;
+    setCachedModel(picked);
+    return picked;
+  }
+
+  async _pump() {
+    if (this.running) return;
+    const job = this.queue.shift();
+    if (!job) {
+      this.onStatus({ kind: 'idle', pending: 0 });
+      return;
+    }
+
+    this.running = true;
+    this.onRowUpdate(job.id, { state: 'translating' });
+    this.onStatus({ kind: 'translating', pending: this.pending });
+
+    try {
+      const text = await this._request(job);
+      this.onRowUpdate(job.id, { state: 'done', translation: text, error: '' });
+    } catch (err) {
+      const te = err instanceof TranslationError ? err : new TranslationError(String(err && err.message ? err.message : err));
+      job.attempt += 1;
+
+      if (te.retryable && job.attempt < CONFIG.MAX_ATTEMPTS) {
+        const base = Math.min(CONFIG.BACKOFF_BASE_MS * 2 ** (job.attempt - 1), CONFIG.BACKOFF_MAX_MS);
+        const wait = Math.max(te.retryAfterMs || 0, base) + Math.floor(Math.random() * 400);
+        this.onRowUpdate(job.id, { state: 'retrying', error: te.message });
+        this.onStatus({
+          kind: te.code === 'rate-limit' ? 'rate-limit' : 'retrying',
+          waitMs: wait,
+          message: te.message,
+          pending: this.pending + 1,
+        });
+        this.queue.unshift(job); // antre ulang di depan — urutan kalimat dijaga
+        await sleep(wait);
+      } else {
+        this.onRowUpdate(job.id, { state: 'error', error: te.message });
+        this.onStatus({ kind: 'error', message: te.message, pending: this.pending });
+      }
+    } finally {
+      this.running = false;
+    }
+
+    this._pump();
+  }
+
+  async _request(job) {
+    if (!this.apiKey) throw new TranslationError('API key belum diisi', { code: 'no-key' });
+    const model = await this.resolveModel();
+
+    const payload = {
+      systemInstruction: { parts: [{ text: buildSystemPrompt(this.targetName) }] },
+      contents: [{ role: 'user', parts: [{ text: buildUserPrompt(job.text, job.context) }] }],
+      generationConfig: {
+        temperature: 0.2,
+        topP: 0.9,
+        maxOutputTokens: 1024,
+        ...(this.noThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      },
+    };
+
+    const url = `${CONFIG.GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+    const { res, body } = await fetchJSON(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const msg = String((body && body.error && body.error.message) || '');
+      // Model tidak kenal thinkingConfig → ulangi sekali tanpa parameter itu.
+      if (res.status === 400 && /thinking/i.test(msg) && this.noThinking) {
+        this.noThinking = false;
+        return this._request(job);
+      }
+      // Model tidak ada / sudah pensiun → resolve ulang lewat ListModels.
+      if ((res.status === 404 || res.status === 400) && /model/i.test(msg) && !job._modelRetried) {
+        job._modelRetried = true;
+        setCachedModel(null);
+        this.model = null;
+        await this.resolveModel({ force: true });
+        return this._request(job);
+      }
+      throw this._httpError(res, body);
+    }
+
+    return this._extractText(body);
+  }
+
+  _extractText(body) {
+    const cand = body && body.candidates && body.candidates[0];
+    if (!cand) {
+      const blocked = body && body.promptFeedback && body.promptFeedback.blockReason;
+      if (blocked) throw new TranslationError(`Diblokir filter Gemini (${blocked})`, { code: 'blocked' });
+      return '';
+    }
+    if (cand.finishReason === 'SAFETY') {
+      throw new TranslationError('Diblokir filter keamanan Gemini', { code: 'safety' });
+    }
+    const parts = (cand.content && cand.content.parts) || [];
+    const text = parts.map((p) => p.text || '').join('').trim();
+    return text.replace(/^["'「『]+|["'」』]+$/g, '').trim();
+  }
+
+  _httpError(res, body) {
+    const raw = String((body && body.error && body.error.message) || res.statusText || '');
+    const status = res.status;
+
+    if (status === 429) {
+      const err = new TranslationError('Rate limit Gemini', { retryable: true, code: 'rate-limit' });
+      err.retryAfterMs = retryDelayFromBody(body);
+      return err;
+    }
+    if (status >= 500) {
+      return new TranslationError(`Server Gemini bermasalah (${status})`, { retryable: true, code: 'server' });
+    }
+    if (status === 400 && /api key not valid/i.test(raw)) {
+      return new TranslationError('API key tidak valid', { code: 'bad-key' });
+    }
+    if (status === 401 || status === 403) {
+      return new TranslationError('API key ditolak — cek key dan izin Generative Language API', { code: 'bad-key' });
+    }
+    return new TranslationError(raw || `Gagal (HTTP ${status})`, { code: `http-${status}` });
+  }
+}

@@ -1,0 +1,14 @@
+# Rahasia — API key tidak boleh masuk repo
+.env
+.env.*
+*.key
+secrets.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Python http.server artefak
+__pycache__/

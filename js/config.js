@@ -1,0 +1,63 @@
+// config.js — satu-satunya tempat konstanta. Ubah di sini, bukan di file lain.
+
+export const CONFIG = {
+  // --- Speech-to-text ---
+  STT_LANG: 'ja-JP',
+  STT_RESTART_DELAY_MS: 300,      // jeda sebelum restart otomatis setelah onend
+  STT_RESTART_MAX_DELAY_MS: 5000, // batas atas saat restart beruntun gagal
+  STT_RESTART_BURST_LIMIT: 8,     // restart cepat berturut-turut sebelum backoff
+
+  // --- Gemini ---
+  GEMINI_API_BASE: 'https://generativelanguage.googleapis.com/v1beta',
+
+  // JANGAN percaya daftar ini sebagai kebenaran mutlak. Aplikasi memanggil
+  // ListModels dengan API key user lalu memilih kandidat pertama yang benar-benar
+  // tersedia di akun tersebut. Daftar ini hanya urutan preferensi + fallback
+  // kalau ListModels gagal (offline/CORS). Urutan: paling murah & cepat dulu.
+  GEMINI_MODEL_CANDIDATES: [
+    'gemini-flash-lite-latest',
+    'gemini-2.5-flash-lite',
+    'gemini-flash-latest',
+    'gemini-2.5-flash',
+    'gemini-2.0-flash-lite',
+    'gemini-2.0-flash',
+  ],
+  // Dipakai hanya kalau ListModels tidak bisa dihubungi sama sekali.
+  GEMINI_MODEL_FALLBACK: 'gemini-2.5-flash-lite',
+  // Pola model yang layak dipakai kalau tidak ada kandidat yang cocok.
+  GEMINI_MODEL_PREFER_RE: /flash/i,
+  GEMINI_MODEL_REJECT_RE: /(embedding|aqa|image|imagen|tts|audio|native-audio|live|vision|exp-\d|thinking)/i,
+
+  // --- Antrean & retry ---
+  SHORT_TEXT_CHARS: 15,      // final < ini digabung dengan final berikutnya
+  DEBOUNCE_MS: 800,          // lama menunggu penggabungan kalimat pendek
+  MAX_ATTEMPTS: 5,           // percobaan per baris sebelum ditandai gagal permanen
+  BACKOFF_BASE_MS: 1000,     // 1s, 2s, 4s, 8s, 16s (+ jitter)
+  BACKOFF_MAX_MS: 32000,
+  REQUEST_TIMEOUT_MS: 20000,
+  CONTEXT_LINES: 2,          // jumlah kalimat sebelumnya yang dikirim sebagai konteks
+
+  // --- UI & penyimpanan ---
+  MAX_DOM_ROWS: 500,         // baris di DOM; sisanya tetap ada di memori untuk export
+  MAX_STORED_ROWS: 2000,     // baris yang disimpan di localStorage
+  AUTOSCROLL_THRESHOLD_PX: 60,
+  SAVE_DEBOUNCE_MS: 1500,
+  SRT_MIN_DURATION_MS: 1200,
+  SRT_MAX_DURATION_MS: 7000,
+
+  TARGET_LANGS: {
+    id: { label: 'Indonesia', name: 'Bahasa Indonesia' },
+    en: { label: 'English', name: 'English' },
+  },
+  DEFAULT_TARGET: 'id',
+  FONT_SIZES: [14, 16, 18, 22, 26],
+  DEFAULT_FONT_SIZE: 18,
+};
+
+export const STORAGE_KEYS = {
+  API_KEY: 'lt.apiKey',
+  SETTINGS: 'lt.settings',
+  TRANSCRIPT: 'lt.transcript',
+  GLOSSARY: 'lt.glossary',
+  MODEL: 'lt.resolvedModel',
+};

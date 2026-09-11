@@ -1,0 +1,231 @@
+// ui.js — semua sentuhan ke DOM: render baris, status bar, banner, export.
+// Tidak ada alert() di sini maupun di mana pun.
+
+import { CONFIG } from './config.js';
+
+export const els = {};
+
+export function bindElements() {
+  const ids = [
+    'unsupported', 'btnToggle', 'btnToggleLabel', 'selTarget', 'selFont', 'inpKey',
+    'btnKeyShow', 'btnGlossary', 'btnCopy', 'btnTxt', 'btnSrt', 'btnClear',
+    'glossaryPanel', 'txtGlossary', 'btnGlossarySave', 'glossaryHint', 'banner',
+    'scroller', 'rows', 'interimRow', 'interimText', 'empty', 'btnJump',
+    'status', 'meta', 'headTarget',
+  ];
+  ids.forEach((id) => { els[id] = document.getElementById(id); });
+}
+
+/* ---------- Waktu ---------- */
+
+const pad = (n, len = 2) => String(n).padStart(len, '0');
+
+export function clockTime(ts) {
+  const d = new Date(ts);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+function srtTime(ms) {
+  const clamped = Math.max(0, Math.round(ms));
+  const h = Math.floor(clamped / 3600000);
+  const m = Math.floor(clamped / 60000) % 60;
+  const s = Math.floor(clamped / 1000) % 60;
+  return `${pad(h)}:${pad(m)}:${pad(s)},${pad(clamped % 1000, 3)}`;
+}
+
+/* ---------- Auto-scroll ---------- */
+
+let stickToBottom = true;
+
+export function isStuck() { return stickToBottom; }
+
+export function initAutoScroll() {
+  els.scroller.addEventListener('scroll', () => {
+    const { scrollTop, scrollHeight, clientHeight } = els.scroller;
+    const atBottom = scrollHeight - scrollTop - clientHeight <= CONFIG.AUTOSCROLL_THRESHOLD_PX;
+    stickToBottom = atBottom;
+    els.btnJump.hidden = atBottom;
+  }, { passive: true });
+
+  els.btnJump.addEventListener('click', () => {
+    stickToBottom = true;
+    els.btnJump.hidden = true;
+    scrollToBottom(true);
+  });
+}
+
+export function scrollToBottom(force = false) {
+  if (!force && !stickToBottom) return;
+  els.scroller.scrollTop = els.scroller.scrollHeight;
+}
+
+/* ---------- Render baris ---------- */
+
+function renderTarget(row) {
+  if (row.state === 'done') return { text: row.translation || '—', cls: '' };
+  if (row.state === 'error') return { text: `⚠ ${row.error || 'Gagal menerjemahkan'}`, cls: 'dst-error', retry: true };
+  if (row.state === 'off') return { text: '', cls: '' };
+  if (row.state === 'translating') return { text: '⏳ menerjemahkan…', cls: 'dst-pending' };
+  if (row.state === 'retrying') return { text: '⏳ mencoba lagi…', cls: 'dst-pending' };
+  return { text: '⏳ antre…', cls: 'dst-pending' };
+}
+
+function fillTargetCell(cell, row) {
+  const { text, cls, retry } = renderTarget(row);
+  cell.className = `cell cell-dst ${cls}`.trim();
+  cell.textContent = '';
+  // Penyeimbang tinggi timestamp di kolom kiri, supaya baris kiri dan kanan sejajar.
+  const ghost = document.createElement('span');
+  ghost.className = 'ts ts-ghost';
+  ghost.textContent = '\u00a0';
+  cell.appendChild(ghost);
+  cell.appendChild(document.createTextNode(text));
+  if (retry) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-retry';
+    btn.textContent = 'coba lagi';
+    btn.dataset.retry = row.id;
+    cell.appendChild(btn);
+  }
+}
+
+function buildRowNode(row) {
+  const node = document.createElement('div');
+  node.className = 'row';
+  node.dataset.id = row.id;
+
+  const src = document.createElement('div');
+  src.className = 'cell cell-src';
+  const ts = document.createElement('span');
+  ts.className = 'ts';
+  ts.textContent = clockTime(row.startedAt);
+  src.appendChild(ts);
+  src.appendChild(document.createTextNode(row.jp));
+
+  const dst = document.createElement('div');
+  fillTargetCell(dst, row);
+
+  node.append(src, dst);
+  return node;
+}
+
+export function appendRow(row) {
+  els.empty.hidden = true;
+  els.rows.appendChild(buildRowNode(row));
+  trimDom();
+  scrollToBottom();
+}
+
+export function updateRow(row) {
+  const node = els.rows.querySelector(`[data-id="${row.id}"]`);
+  if (!node) return; // sudah dibuang dari DOM; datanya tetap aman di memori
+  fillTargetCell(node.lastElementChild, row);
+}
+
+export function renderAll(rows) {
+  els.rows.textContent = '';
+  const visible = rows.slice(-CONFIG.MAX_DOM_ROWS);
+  const frag = document.createDocumentFragment();
+  visible.forEach((r) => frag.appendChild(buildRowNode(r)));
+  els.rows.appendChild(frag);
+  els.empty.hidden = rows.length > 0;
+  scrollToBottom(true);
+}
+
+/** Sesi panjang: DOM dibatasi, data lengkap tetap dipegang app.js untuk export. */
+function trimDom() {
+  while (els.rows.childElementCount > CONFIG.MAX_DOM_ROWS) {
+    els.rows.removeChild(els.rows.firstElementChild);
+  }
+}
+
+export function setInterim(text) {
+  const has = Boolean(text && text.trim());
+  els.interimRow.hidden = !has;
+  els.interimText.textContent = text || '';
+  if (has) {
+    els.empty.hidden = true;
+    scrollToBottom();
+  }
+}
+
+/* ---------- Status & banner ---------- */
+
+export function setStatus(text, kind = '') {
+  els.status.textContent = text;
+  els.status.className = `status${kind ? ` is-${kind}` : ''}`;
+}
+
+export function setMeta(text) {
+  els.meta.textContent = text || '';
+}
+
+export function showBanner(html, kind = 'info') {
+  els.banner.innerHTML = html;
+  els.banner.className = `banner banner-${kind}`;
+  els.banner.hidden = false;
+}
+
+export function hideBanner() {
+  els.banner.hidden = true;
+  els.banner.textContent = '';
+}
+
+/* ---------- Export ---------- */
+
+function download(filename, content, mime) {
+  const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const stamp = () => {
+  const d = new Date();
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+};
+
+export function buildTxt(rows) {
+  return rows
+    .map((r) => {
+      const head = `[${clockTime(r.startedAt)}] ${r.jp}`;
+      const tr = r.state === 'done' && r.translation ? r.translation : '(belum diterjemahkan)';
+      return `${head}\n           ${tr}`;
+    })
+    .join('\n\n');
+}
+
+export function buildSrt(rows) {
+  if (!rows.length) return '';
+  const zero = rows[0].startedAt;
+  return rows
+    .map((r, i) => {
+      const start = r.startedAt - zero;
+      const next = rows[i + 1] ? rows[i + 1].startedAt - zero : Infinity;
+      const natural = Math.max((r.endedAt || r.startedAt) - zero, start + CONFIG.SRT_MIN_DURATION_MS);
+      const end = Math.min(natural, start + CONFIG.SRT_MAX_DURATION_MS, next - 1);
+      const tr = r.state === 'done' && r.translation ? r.translation : '';
+      const body = tr ? `${r.jp}\n${tr}` : r.jp;
+      return `${i + 1}\n${srtTime(start)} --> ${srtTime(Math.max(end, start + 500))}\n${body}\n`;
+    })
+    .join('\n');
+}
+
+export const exportTxt = (rows) => download(`transkrip-${stamp()}.txt`, buildTxt(rows), 'text/plain');
+export const exportSrt = (rows) => download(`transkrip-${stamp()}.srt`, buildSrt(rows), 'application/x-subrip');
+
+export async function copyAll(rows) {
+  const text = buildTxt(rows);
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
