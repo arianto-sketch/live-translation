@@ -28,9 +28,17 @@ export const CONFIG = {
   GEMINI_MODEL_PREFER_RE: /flash/i,
   GEMINI_MODEL_REJECT_RE: /(embedding|aqa|image|imagen|tts|audio|native-audio|live|vision|exp-\d|thinking)/i,
 
+  // --- Segmentasi kalimat ---
+  // Hasil final dari Web Speech API sering terpotong di tengah kalimat. Untuk
+  // rapat, potongan itu digabung dulu sampai kalimatnya utuh supaya terjemahan
+  // nyambung; kalimat utuh jauh lebih penting daripada menghemat satu detik.
+  SENTENCE_END_RE: /[。．！!？?]\s*$/,   // penanda akhir kalimat Jepang
+  SEGMENT_SILENCE_OPTIONS: [800, 1500, 2500],
+  SEGMENT_SILENCE_DEFAULT: 1500, // hening selambat ini -> kirim apa adanya
+  SEGMENT_MAX_CHARS: 120,        // jangan menahan monolog panjang tanpa batas
+  SEGMENT_MIN_CHARS: 4,          // lebih pendek dari ini hampir pasti gumaman
+
   // --- Antrean & retry ---
-  SHORT_TEXT_CHARS: 15,      // final < ini digabung dengan final berikutnya
-  DEBOUNCE_MS: 800,          // lama menunggu penggabungan kalimat pendek
   MAX_ATTEMPTS: 5,           // percobaan per baris sebelum ditandai gagal permanen
   BACKOFF_BASE_MS: 1000,     // 1s, 2s, 4s, 8s, 16s (+ jitter)
   BACKOFF_MAX_MS: 32000,
@@ -61,4 +69,5 @@ export const STORAGE_KEYS = {
   GLOSSARY: 'lt.glossary',
   MODEL: 'lt.resolvedModel',
   MODE: 'lt.payloadMode',
+  MEETINGS: 'lt.meetings',
 };

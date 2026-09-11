@@ -28,12 +28,42 @@ dibiarkan kosong sampai key diisi (baris lama otomatis diterjemahkan setelah key
 - Transkripsi live: hasil sementara abu-abu, hasil final dikunci jadi baris bertimestamp
 - Auto-restart `SpeechRecognition` + watchdog, supaya tidak mati sendiri saat hening
 - Terjemahan Gemini lewat satu antrean serial dengan exponential backoff untuk 429
-- Kalimat pendek digabung (debounce) supaya hemat kuota free tier
-- Konteks 1–2 kalimat sebelumnya ikut dikirim agar terjemahan nyambung
-- Glossary istilah yang tidak boleh diterjemahkan (atau punya padanan wajib)
+- Potongan kalimat digabung sampai utuh sebelum diterjemahkan — kualitas rapat jauh lebih baik daripada menerjemahkan per potongan
+- Ambang jeda kalimat bisa diatur: 0,8 dtk (headset), 1,5 dtk (rapat), 2,5 dtk (mic ruangan)
+- Konteks 1–2 kalimat sebelumnya **beserta terjemahannya** ikut dikirim, supaya istilah konsisten sepanjang rapat
+- Briefing rapat dan glossary bisa disimpan sebagai **profil rapat** yang dipakai ulang tiap minggu
 - Export `.txt` dan `.srt`, tombol Salin, transkrip pulih setelah refresh
 - Auto-scroll yang berhenti sendiri saat Anda scroll ke atas
 - Dark mode, ukuran font bisa diatur, semua teks antarmuka Bahasa Indonesia
+
+## Dipakai untuk rapat
+
+Kualitas terjemahan rapat ditentukan tiga hal, berurut dari yang paling berpengaruh:
+
+1. **Isi briefing rapat.** Buka panel **Rapat**, tulis topik, nama peserta, nama produk, dan
+   singkatan internal. Ini yang membuat Gemini berhenti menebak nama diri dan istilah khusus.
+   Simpan sebagai profil supaya tidak perlu diketik ulang tiap minggu.
+2. **Kualitas audio.** Satu suara jelas mengalahkan segala tuning prompt. Mic ruangan yang
+   menangkap empat orang sekaligus akan menghasilkan transkrip berantakan, dan terjemahan
+   tidak bisa memperbaiki transkrip yang sudah salah.
+3. **Ambang jeda kalimat.** Pilih sesuai sumber suara: headset 0,8 dtk, rapat normal 1,5 dtk,
+   mic ruangan 2,5 dtk. Makin longgar, makin utuh kalimatnya, makin lambat munculnya.
+
+### Menangkap audio Zoom / Meet / Teams
+
+**Tidak bisa langsung.** Web Speech API hanya menerima mikrofon dan tidak bisa disuapi
+audio tab atau audio sistem — ini batasan browser, bukan sesuatu yang bisa diakali di kode
+aplikasi ini. Dua jalan keluar, keduanya di level sistem operasi:
+
+- **Virtual audio cable.** Pasang VB-CABLE atau VoiceMeeter (Windows) / BlackHole (macOS),
+  arahkan output Zoom ke perangkat virtual itu, lalu pilih perangkat yang sama sebagai
+  mikrofon default di pengaturan suara OS. Chrome akan "mendengar" audio rapat sebagai mic.
+- **Speaker + mic ruangan.** Bunyikan rapat lewat speaker dan biarkan mic laptop menangkapnya.
+  Paling gampang, paling jelek kualitasnya — pakai ambang jeda 2,5 dtk kalau memilih cara ini.
+
+Kalau kebutuhan utamanya memang audio rapat online, pendekatan yang benar adalah mengganti
+Web Speech API dengan STT berbasis API yang menerima `MediaStream` dari `getDisplayMedia`.
+Itu perubahan arsitektur, bukan tuning — dan membatalkan keputusan "Jalur A" di `CLAUDE.md`.
 
 ## Browser
 
@@ -66,6 +96,7 @@ js/
   mic-stt.js     SpeechRecognition + auto-restart + watchdog
   translator.js  client Gemini + antrean serial + backoff
   glossary.js    istilah custom
+  meeting.js     profil rapat: briefing + glossary tersimpan
   ui.js          render, status bar, export
   app.js         orkestrasi
 docs/PLAN.md     rencana, keputusan teknis, dan isi prompt ke Gemini

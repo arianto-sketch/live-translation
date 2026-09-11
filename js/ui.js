@@ -8,8 +8,9 @@ export const els = {};
 export function bindElements() {
   const ids = [
     'unsupported', 'btnToggle', 'btnToggleLabel', 'selTarget', 'selFont', 'inpKey',
-    'btnKeyShow', 'btnGlossary', 'btnCopy', 'btnTxt', 'btnSrt', 'btnClear',
-    'glossaryPanel', 'txtGlossary', 'btnGlossarySave', 'glossaryHint', 'banner',
+    'btnKeyShow', 'btnMeeting', 'btnCopy', 'btnTxt', 'btnSrt', 'btnClear',
+    'selSilence', 'meetingPanel', 'selProfile', 'inpProfileName', 'btnProfileSave',
+    'btnProfileNew', 'btnProfileDelete', 'meetingHint', 'txtBriefing', 'txtGlossary', 'banner',
     'scroller', 'rows', 'interimRow', 'interimText', 'empty', 'btnJump',
     'status', 'meta', 'headTarget',
   ];

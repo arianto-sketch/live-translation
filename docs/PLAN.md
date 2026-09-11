@@ -86,8 +86,37 @@ parameter itu — latensi lebih penting daripada reasoning untuk terjemahan kali
 | `js/mic-stt.js` | Pembungkus `SpeechRecognition` + auto-restart + watchdog |
 | `js/translator.js` | Client Gemini, resolve model, antrean serial, backoff |
 | `js/glossary.js` | Istilah custom + potongan prompt glossary |
+| `js/meeting.js` | Profil rapat: briefing konteks, disimpan dan dipakai ulang |
 | `js/ui.js` | Render baris, status bar, banner, export `.txt`/`.srt` |
 | `js/app.js` | Orkestrasi. Tidak ada logika render atau HTTP di sini |
+
+## Segmentasi kalimat untuk rapat
+
+Hasil `final` dari Web Speech API dipotong di tempat yang sembarangan — sering di tengah
+kalimat saat pembicara menarik napas. Menerjemahkan potongan itu satu per satu menghasilkan
+terjemahan yang janggal dan boros kuota. Karena itu potongan dikumpulkan dulu, dan sebuah
+segmen dikirim kalau salah satu terpenuhi:
+
+| Pemicu | Alasan |
+|---|---|
+| Berakhir `。！？` | Kalimat sudah utuh, tidak ada gunanya menunggu |
+| Panjang ≥ `SEGMENT_MAX_CHARS` | Monolog tanpa titik tidak boleh ditahan tanpa batas |
+| Hening ≥ ambang pilihan user | Pembicara berhenti; kirim apa adanya |
+| User menekan Berhenti | Jangan ada teks tertinggal di buffer |
+
+Segmen di bawah `SEGMENT_MIN_CHARS` dibuang: itu gumaman (`えー`, `はい`) yang tidak berguna
+diterjemahkan dan tetap memakan kuota.
+
+Ambang hening bisa diatur dari UI karena sumber audionya berbeda-beda: headset satu pembicara
+butuh 0,8 detik, mic ruangan dengan beberapa pembicara butuh 2,5 detik agar kalimat tidak
+terpotong di tengah jeda alami.
+
+## Batasan yang tidak bisa dikode
+
+Web Speech API hanya menerima **mikrofon**. `getDisplayMedia`/audio tab tidak bisa disuapkan
+ke `SpeechRecognition`, jadi menangkap audio Zoom/Meet/Teams tidak mungkin dilakukan di dalam
+aplikasi ini tanpa mengganti mesin STT-nya. Jalan keluarnya di level OS (virtual audio cable)
+dan didokumentasikan di `README.md`, bukan di kode.
 
 ## Catatan layout
 

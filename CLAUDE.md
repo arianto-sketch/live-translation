@@ -38,6 +38,7 @@ js/
   mic-stt.js      # wrapper SpeechRecognition + auto-restart
   translator.js   # client Gemini + antrean + backoff
   glossary.js     # istilah custom yang tidak boleh diterjemahkan
+  meeting.js      # profil rapat: briefing konteks + glossary tersimpan
   ui.js           # render transkrip, status, export
   app.js          # orchestration
 docs/PLAN.md
@@ -53,8 +54,9 @@ README.md
 
 **Terjemahan**
 - Hanya kirim hasil `final` ke Gemini, jangan `interim` (buang-buang kuota).
-- Gabungkan kalimat pendek: kalau hasil final < 15 karakter, tunggu final berikutnya (debounce ~800ms) sebelum mengirim, supaya tidak boros request.
-- Kirim 1–2 kalimat sebelumnya sebagai konteks dalam prompt agar terjemahan nyambung.
+- **Segmentasi kalimat (untuk rapat).** Hasil `final` dari Web Speech API sering terpotong di tengah kalimat. Potongan dikumpulkan dulu dan baru dikirim kalau: berakhir dengan `。！？`, panjangnya melewati `SEGMENT_MAX_CHARS`, hening melewati ambang yang dipilih user, atau user menekan Berhenti. Ambang hening bisa diatur dari UI (0,8 / 1,5 / 2,5 detik) karena mic ruangan butuh lebih longgar daripada headset. Potongan lebih pendek dari `SEGMENT_MIN_CHARS` dibuang — itu gumaman.
+- Kirim 1–2 kalimat sebelumnya **beserta terjemahannya** sebagai konteks, supaya istilah dan nama diri konsisten sepanjang rapat.
+- **Briefing rapat** (topik, nama peserta, nama produk, singkatan internal) ikut di system prompt dan bisa disimpan sebagai profil rapat yang dipakai ulang.
 - Panggilan API harus lewat satu antrean serial dengan exponential backoff pada 429/5xx. Jangan pernah membuang teks yang gagal — antrekan ulang dan tandai barisnya `⏳`.
 - Terjemahan gagal permanen → baris tetap tampil dengan tombol "coba lagi", jangan hilang.
 
@@ -69,7 +71,8 @@ README.md
 Dua panel berdampingan: kiri transkrip Jepang, kanan terjemahan. Baris kiri dan kanan sejajar per kalimat dan scroll bersamaan.
 
 - Dark mode sebagai default.
-- Bar kontrol atas: tombol Start/Stop besar, pilihan bahasa target (ID / EN), ukuran font, field API key (tipe password, dengan tombol show).
+- Bar kontrol atas: tombol Start/Stop besar, pilihan bahasa target (ID / EN), ukuran font, ambang jeda kalimat, field API key (tipe password, dengan tombol show).
+- Panel **Rapat**: pilih/simpan/hapus profil rapat, briefing bebas, dan glossary.
 - Status bar bawah wajib eksplisit: `● Mendengarkan` / `⏳ Menerjemahkan` / `⚠ Rate limit — coba lagi 4s` / `✕ Mic ditolak` / `⚠ Browser tidak didukung`.
 - Auto-scroll ke bawah, tapi berhenti otomatis kalau user scroll ke atas (biar bisa baca ke belakang).
 - Tombol Copy dan Export `.txt` serta `.srt`.

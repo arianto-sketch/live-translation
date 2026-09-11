@@ -141,9 +141,9 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
 .btn-danger:hover { border-color: var(--danger); color: #ffb4b4; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 
-/* ---------- Glossary ---------- */
+/* ---------- Panel rapat ---------- */
 
-.glossary-panel {
+.meeting-panel {
   margin-top: 10px;
   padding: 12px;
   border: 1px solid var(--border);
@@ -156,9 +156,12 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
   color: var(--text-dim);
 }
 
-.glossary-panel textarea { width: 100%; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; }
-.glossary-panel code { color: var(--text); background: var(--bg-elev); padding: 1px 5px; border-radius: 4px; }
-.glossary-actions { display: flex; align-items: center; gap: 10px; }
+.meeting-panel textarea { width: 100%; resize: vertical; font-family: inherit; }
+.meeting-panel code { color: var(--text); background: var(--bg-elev); padding: 1px 5px; border-radius: 4px; }
+.meeting-panel strong { color: var(--text); }
+.meeting-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.meeting-row .field { flex: 1 1 180px; }
+.meeting-row input, .meeting-row select { width: 100%; }
 .hint { color: var(--ok); }
 
 /* ---------- Banner ---------- */
