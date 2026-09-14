@@ -12,7 +12,7 @@ export function bindElements() {
     'selSilence', 'meetingPanel', 'selProfile', 'inpProfileName', 'btnProfileSave',
     'btnProfileNew', 'btnProfileDelete', 'meetingHint', 'txtBriefing', 'txtGlossary', 'banner',
     'scroller', 'rows', 'interimRow', 'interimText', 'empty', 'btnJump',
-    'status', 'meta', 'headTarget',
+    'status', 'meta', 'headTarget', 'levelWrap', 'levelFill', 'levelText',
   ];
   ids.forEach((id) => { els[id] = document.getElementById(id); });
 }
@@ -156,6 +156,16 @@ export function setInterim(text) {
 export function setStatus(text, kind = '') {
   els.status.textContent = text;
   els.status.className = `status${kind ? ` is-${kind}` : ''}`;
+}
+
+/** Meter level mic. `grade`: 'silent' | 'weak' | 'ok'. */
+export function setLevel({ visible, ratio = 0, grade = 'silent', label = '' } = {}) {
+  els.levelWrap.hidden = !visible;
+  if (!visible) return;
+  els.levelFill.style.width = `${Math.round(Math.min(1, Math.max(0, ratio)) * 100)}%`;
+  els.levelFill.className = `level-fill${grade === 'ok' ? '' : ` is-${grade}`}`;
+  els.levelText.textContent = label;
+  els.levelText.className = `level-text${grade === 'weak' || grade === 'silent' ? ' is-weak' : ''}`;
 }
 
 export function setMeta(text) {

@@ -36,6 +36,7 @@ js/
   config.js       # konstanta: model ID, bahasa, panjang debounce
   storage.js      # API key + settings di localStorage
   mic-stt.js      # wrapper SpeechRecognition + auto-restart
+  mic-level.js    # meter level mic (getUserMedia terpisah, hanya untuk diagnosa)
   translator.js   # client Gemini + antrean + backoff
   glossary.js     # istilah custom yang tidak boleh diterjemahkan
   meeting.js      # profil rapat: briefing konteks + glossary tersimpan
@@ -51,6 +52,8 @@ README.md
 - Hasil `interim` tampil abu-abu dan terus diperbarui di baris yang sama; hasil `final` dikunci jadi baris permanen dengan timestamp.
 - `SpeechRecognition` sering berhenti sendiri saat hening. Pasang handler `onend` yang me-restart otomatis selama flag `isListening` masih true. Ini wajib, bukan opsional — tanpa ini app mati sendiri setelah ~1 menit.
 - Tangani `onerror`: `not-allowed` (izin ditolak), `no-speech`, `network`, `aborted` — masing-masing pesan berbeda, jangan digabung.
+- **Meter level mic.** Web Speech API tidak memberi akses ke audionya, jadi `mic-level.js` membuka stream `getUserMedia` terpisah hanya untuk mengukur level — bukan untuk transkripsi. AGC/noise suppression sengaja dimatikan supaya level yang ditampilkan jujur; AGC akan menyembunyikan gejala "mic terlalu jauh". Kalau `getUserMedia` gagal, meter menyerah diam-diam — jangan memunculkan pesan error kedua.
+- Peringatan level (`mic senyap` / `suara lemah`) tidak boleh menimpa banner yang lebih penting seperti izin mic ditolak atau API key salah.
 
 **Terjemahan**
 - Hanya kirim hasil `final` ke Gemini, jangan `interim` (buang-buang kuota).
@@ -73,7 +76,7 @@ Dua panel berdampingan: kiri transkrip Jepang, kanan terjemahan. Baris kiri dan 
 - Dark mode sebagai default.
 - Bar kontrol atas: tombol Start/Stop besar, pilihan bahasa target (ID / EN), ukuran font, ambang jeda kalimat, field API key (tipe password, dengan tombol show).
 - Panel **Rapat**: pilih/simpan/hapus profil rapat, briefing bebas, dan glossary.
-- Status bar bawah wajib eksplisit: `● Mendengarkan` / `⏳ Menerjemahkan` / `⚠ Rate limit — coba lagi 4s` / `✕ Mic ditolak` / `⚠ Browser tidak didukung`.
+- Status bar bawah menampilkan meter level mic saat mendengarkan, dan wajib eksplisit: `● Mendengarkan` / `⏳ Menerjemahkan` / `⚠ Rate limit — coba lagi 4s` / `✕ Mic ditolak` / `⚠ Browser tidak didukung`.
 - Auto-scroll ke bawah, tapi berhenti otomatis kalau user scroll ke atas (biar bisa baca ke belakang).
 - Tombol Copy dan Export `.txt` serta `.srt`.
 - Simpan transkrip sesi terakhir di `localStorage`, pulihkan saat refresh, sediakan tombol Clear.

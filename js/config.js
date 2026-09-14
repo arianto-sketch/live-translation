@@ -28,6 +28,17 @@ export const CONFIG = {
   GEMINI_MODEL_PREFER_RE: /flash/i,
   GEMINI_MODEL_REJECT_RE: /(embedding|aqa|image|imagen|tts|audio|native-audio|live|vision|exp-\d|thinking)/i,
 
+  // --- Level mikrofon ---
+  // Ambang RMS, bukan desibel, supaya gampang dibandingkan langsung dengan
+  // hasil pengukuran. Nilainya hasil kompromi: cukup rendah untuk tidak
+  // salah menuduh mic mati, cukup tinggi untuk menangkap "terlalu jauh".
+  MIC_LEVEL_INTERVAL_MS: 120,
+  MIC_SILENT_RMS: 0.006,      // di bawah ini praktis tidak ada sinyal
+  MIC_WEAK_RMS: 0.025,        // ada suara, tapi terlalu lemah untuk transkripsi andal
+  MIC_GOOD_RMS: 0.08,         // level penuh pada bar
+  MIC_SILENT_WARN_MS: 8000,   // hening total selama ini -> peringatan
+  MIC_WEAK_WARN_MS: 15000,    // lemah terus selama ini -> peringatan
+
   // --- Segmentasi kalimat ---
   // Hasil final dari Web Speech API sering terpotong di tengah kalimat. Untuk
   // rapat, potongan itu digabung dulu sampai kalimatnya utuh supaya terjemahan

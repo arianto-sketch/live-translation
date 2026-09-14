@@ -34,6 +34,7 @@ dibiarkan kosong sampai key diisi (baris lama otomatis diterjemahkan setelah key
 - Briefing rapat dan glossary bisa disimpan sebagai **profil rapat** yang dipakai ulang tiap minggu
 - Export `.txt` dan `.srt`, tombol Salin, transkrip pulih setelah refresh
 - Auto-scroll yang berhenti sendiri saat Anda scroll ke atas
+- Meter level mikrofon di status bar, dengan peringatan otomatis kalau mic senyap atau suaranya terlalu lemah
 - Dark mode, ukuran font bisa diatur, semua teks antarmuka Bahasa Indonesia
 
 ## Dipakai untuk rapat
@@ -45,9 +46,30 @@ Kualitas terjemahan rapat ditentukan tiga hal, berurut dari yang paling berpenga
    Simpan sebagai profil supaya tidak perlu diketik ulang tiap minggu.
 2. **Kualitas audio.** Satu suara jelas mengalahkan segala tuning prompt. Mic ruangan yang
    menangkap empat orang sekaligus akan menghasilkan transkrip berantakan, dan terjemahan
-   tidak bisa memperbaiki transkrip yang sudah salah.
+   tidak bisa memperbaiki transkrip yang sudah salah. Lihat meter level di status bar:
+   selama masih tertulis `suara lemah` atau `mic senyap`, tidak ada gunanya menyalahkan terjemahan.
 3. **Ambang jeda kalimat.** Pilih sesuai sumber suara: headset 0,8 dtk, rapat normal 1,5 dtk,
    mic ruangan 2,5 dtk. Makin longgar, makin utuh kalimatnya, makin lambat munculnya.
+
+### Kalau mic terlalu jauh
+
+Aplikasi ini tidak bisa membuat mic lebih peka: Web Speech API tidak memberi akses ke aliran
+audionya, jadi tidak ada tuas gain, noise gate, atau AGC yang bisa dinaikkan dari kode.
+Meter level di status bar hanya memberi tahu Anda keadaannya — perbaikannya di luar aplikasi:
+
+| Cara | Catatan |
+|---|---|
+| Mic conference USB / speakerphone | Mic array omnidirectional yang memang dirancang untuk ruang rapat. Paling berpengaruh |
+| Naikkan Microphone Boost | Windows: Settings → Sound → Recording → Properties → Levels, ada slider +10/+20 dB |
+| Pastikan Chrome memakai mic yang benar | Ikon gembok di address bar → Microphone. Chrome sering memilih mic internal meski ada mic eksternal |
+
+Arti label pada meter:
+
+| Label | Artinya |
+|---|---|
+| `mic OK` | Level layak, transkripsi punya peluang bagus |
+| `suara lemah` | Ada suara tapi terlalu kecil — mic kemungkinan terlalu jauh; transkripsi akan meleset |
+| `mic senyap` | Tidak ada sinyal sama sekali — salah pilih perangkat, ter-mute, atau gain nol |
 
 ### Menangkap audio Zoom / Meet / Teams
 
@@ -94,6 +116,7 @@ js/
   config.js      konstanta: model kandidat, bahasa, debounce, batas DOM
   storage.js     localStorage: API key, settings, transkrip
   mic-stt.js     SpeechRecognition + auto-restart + watchdog
+  mic-level.js   meter level mic untuk diagnosa audio
   translator.js  client Gemini + antrean serial + backoff
   glossary.js    istilah custom
   meeting.js     profil rapat: briefing + glossary tersimpan
