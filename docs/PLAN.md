@@ -84,6 +84,7 @@ parameter itu — latensi lebih penting daripada reasoning untuk terjemahan kali
 | `js/config.js` | Semua konstanta: model kandidat, bahasa, ambang debounce, batas DOM |
 | `js/storage.js` | Satu-satunya modul yang menyentuh `localStorage` |
 | `js/mic-stt.js` | Pembungkus `SpeechRecognition` + auto-restart + watchdog |
+| `js/mic-level.js` | Meter level mic lewat `getUserMedia` terpisah, murni untuk diagnosa |
 | `js/translator.js` | Client Gemini, resolve model, antrean serial, backoff |
 | `js/glossary.js` | Istilah custom + potongan prompt glossary |
 | `js/meeting.js` | Profil rapat: briefing konteks, disimpan dan dipakai ulang |
@@ -110,6 +111,28 @@ diterjemahkan dan tetap memakan kuota.
 Ambang hening bisa diatur dari UI karena sumber audionya berbeda-beda: headset satu pembicara
 butuh 0,8 detik, mic ruangan dengan beberapa pembicara butuh 2,5 detik agar kalimat tidak
 terpotong di tengah jeda alami.
+
+## Meter level mikrofon
+
+Web Speech API tidak memberi akses ke audionya sama sekali, jadi tidak ada cara menaikkan gain
+atau mematikan noise gate dari dalam aplikasi. Yang bisa dilakukan hanyalah **menunjukkan
+keadaannya**, supaya user berhenti menebak apakah masalahnya di mic atau di terjemahan.
+
+`mic-level.js` membuka stream `getUserMedia` kedua — hanya untuk diukur, tidak untuk
+transkripsi — lalu menghitung RMS lewat `AnalyserNode`. `echoCancellation`,
+`noiseSuppression`, dan `autoGainControl` sengaja dimatikan: AGC akan mengangkat suara yang
+sebenarnya lemah dan justru menyembunyikan gejala yang ingin ditunjukkan.
+
+| Ambang RMS | Label | Peringatan |
+|---|---|---|
+| < `MIC_SILENT_RMS` | `mic senyap` | setelah 8 detik tanpa sinyal |
+| < `MIC_WEAK_RMS` | `suara lemah` | setelah 15 detik tanpa level layak |
+| ≥ `MIC_WEAK_RMS` | `mic OK` | — |
+
+Dua hal yang harus dijaga: kalau `getUserMedia` gagal, meter menyerah diam-diam (izin mic
+sudah ditangani `mic-stt.js`, tidak perlu pesan error kedua); dan peringatan level tidak boleh
+menimpa banner yang lebih penting — banner punya "pemilik" supaya izin ditolak dan API key
+salah selalu menang.
 
 ## Batasan yang tidak bisa dikode
 

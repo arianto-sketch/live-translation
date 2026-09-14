@@ -291,6 +291,39 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
   box-shadow: 0 4px 16px rgba(0,0,0,.45);
 }
 
+/* ---------- Meter level mikrofon ---------- */
+
+.level {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.level-track {
+  position: relative;
+  width: 110px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.level-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 3px;
+  background: var(--ok);
+  transition: width 90ms linear, background-color 200ms linear;
+}
+
+.level-fill.is-weak { background: var(--warn); }
+.level-fill.is-silent { background: var(--text-faint); }
+
+.level-text { color: var(--text-faint); min-width: 8.5em; }
+.level-text.is-weak { color: var(--warn); }
+
 /* ---------- Status bar ---------- */
 
 .statusbar {

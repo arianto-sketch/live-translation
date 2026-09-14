@@ -4,6 +4,7 @@
 import { CONFIG } from './config.js';
 import * as store from './storage.js';
 import { MicSTT, isSTTSupported } from './mic-stt.js';
+import { MicLevel } from './mic-level.js';
 import { Translator } from './translator.js';
 import { getGlossary, setGlossary, parseGlossaryText, glossaryToText } from './glossary.js';
 import * as meeting from './meeting.js';
@@ -22,9 +23,17 @@ const state = {
   segmentTimer: null,
   clearArmed: false,
   hintTimer: null,
+  bannerOwner: '',      // 'mic' | 'other' — supaya peringatan level tidak menimpa error penting
+  micHint: '',          // '' | 'silent' | 'weak'
+  levelSignalAt: 0,     // terakhir kali ada sinyal sama sekali
+  levelOkAt: 0,         // terakhir kali levelnya layak
 };
 
 let stt = null;
+const micLevel = new MicLevel({
+  onLevel: handleLevel,
+  onUnavailable: () => ui.setLevel({ visible: false }),
+});
 const translator = new Translator({ onRowUpdate: handleRowUpdate, onStatus: handleTransStatus });
 
 const isDesktopChromium = () => {
@@ -71,7 +80,7 @@ function init() {
   });
 
   if (!isDesktopChromium()) {
-    ui.showBanner(
+    showBanner(
       'Browser ini punya Web Speech API tapi belum diuji. Kalau transkripsi tidak muncul, pakai <strong>Chrome atau Edge desktop</strong>.',
       'warn',
     );
@@ -232,6 +241,77 @@ function meetingHint(text) {
   state.hintTimer = setTimeout(() => { ui.els.meetingHint.textContent = ''; }, 3500);
 }
 
+/* ---------- Banner ---------- */
+
+function showBanner(html, kind, owner = 'other') {
+  state.bannerOwner = owner;
+  ui.showBanner(html, kind);
+}
+
+function hideBanner(owner = '') {
+  if (owner && state.bannerOwner !== owner) return;
+  state.bannerOwner = '';
+  ui.hideBanner();
+}
+
+/* ---------- Level mikrofon ---------- */
+
+const LEVEL_LABEL = { silent: 'mic senyap', weak: 'suara lemah', ok: 'mic OK' };
+
+const MIC_HINT_TEXT = {
+  silent:
+    '⚠ Mikrofon tidak menangkap suara sama sekali. Cek mic mana yang dipakai Chrome ' +
+    '(ikon gembok di address bar → Microphone), pastikan tidak sedang di-mute, ' +
+    'lalu naikkan Microphone Boost di pengaturan suara sistem.',
+  weak:
+    '⚠ Suara tertangkap tapi terlalu lemah — mic kemungkinan terlalu jauh. ' +
+    'Dekatkan mic ke pembicara atau naikkan gain; transkripsi pada level ini hampir pasti meleset.',
+};
+
+function handleLevel({ rms, active }) {
+  if (!active || !stt || !stt.isListening) {
+    ui.setLevel({ visible: false });
+    return;
+  }
+
+  const now = Date.now();
+  const grade = rms < CONFIG.MIC_SILENT_RMS ? 'silent' : rms < CONFIG.MIC_WEAK_RMS ? 'weak' : 'ok';
+  if (grade !== 'silent') state.levelSignalAt = now;
+  if (grade === 'ok') state.levelOkAt = now;
+
+  ui.setLevel({
+    visible: true,
+    ratio: rms / CONFIG.MIC_GOOD_RMS,
+    grade,
+    label: LEVEL_LABEL[grade],
+  });
+
+  let hint = '';
+  if (now - state.levelSignalAt > CONFIG.MIC_SILENT_WARN_MS) hint = 'silent';
+  else if (now - state.levelOkAt > CONFIG.MIC_WEAK_WARN_MS) hint = 'weak';
+  applyMicHint(hint);
+}
+
+function applyMicHint(hint) {
+  if (hint === state.micHint) return;
+  state.micHint = hint;
+  if (hint) {
+    // Jangan menimpa error yang lebih penting (izin ditolak, API key salah).
+    if (state.bannerOwner === 'other') return;
+    showBanner(MIC_HINT_TEXT[hint], 'warn', 'mic');
+  } else {
+    hideBanner('mic');
+  }
+}
+
+function resetLevelTracking() {
+  const now = Date.now();
+  state.levelSignalAt = now;
+  state.levelOkAt = now;
+  state.micHint = '';
+  ui.setLevel({ visible: false });
+}
+
 async function onApiKeyChange() {
   const key = ui.els.inpKey.value.trim();
   const previous = store.getApiKey();
@@ -252,12 +332,12 @@ async function onApiKeyChange() {
   try {
     const model = await translator.resolveModel({ force: true });
     ui.setMeta(`model: ${model}`);
-    ui.hideBanner();
+    hideBanner();
     // Baris yang tadinya tidak bisa diterjemahkan sekarang bisa diproses.
     state.rows.filter((r) => r.state === 'off').forEach((r) => enqueue(r));
   } catch (err) {
     ui.setMeta('');
-    ui.showBanner(`⚠ API key bermasalah: ${err.message}. Ambil key baru di Google AI Studio lalu tempel ulang.`, 'error');
+    showBanner(`⚠ API key bermasalah: ${err.message}. Ambil key baru di Google AI Studio lalu tempel ulang.`, 'error');
   }
   renderStatus();
 }
@@ -288,10 +368,14 @@ function toggleListening() {
   if (stt.isListening) {
     flushSegment();
     stt.stop();
+    micLevel.stop();
+    resetLevelTracking();
   } else {
-    ui.hideBanner();
+    hideBanner();
     state.micError = '';
+    resetLevelTracking();
     stt.start();
+    micLevel.start();
   }
   updateToggleButton();
 }
@@ -306,7 +390,10 @@ function updateToggleButton() {
 
 function handleMicState(s) {
   state.mic = s;
-  if (s === 'stopped') ui.setInterim('');
+  if (s === 'stopped') {
+    ui.setInterim('');
+    ui.setLevel({ visible: false });
+  }
   updateToggleButton();
   renderStatus();
 }
@@ -314,15 +401,17 @@ function handleMicState(s) {
 function handleMicError(code, info = {}) {
   if (info.fatal) {
     state.micError = code;
+    micLevel.stop();
+    resetLevelTracking();
     updateToggleButton();
-    ui.showBanner(
+    showBanner(
       'Akses mikrofon ditolak. Klik ikon gembok di address bar → izinkan Microphone, lalu muat ulang halaman. ' +
       'Halaman juga harus dibuka lewat <code>http://localhost</code> atau HTTPS, bukan <code>file://</code>.',
       'error',
     );
   } else if (code === 'network') {
     state.micError = code;
-    ui.showBanner('Koneksi ke layanan pengenalan suara Google terputus. Transkripsi akan mencoba menyambung lagi otomatis.', 'warn');
+    showBanner('Koneksi ke layanan pengenalan suara Google terputus. Transkripsi akan mencoba menyambung lagi otomatis.', 'warn');
   } else if (!info.quiet) {
     state.micError = code;
   }
@@ -412,7 +501,7 @@ function retryRow(id) {
   const row = state.rows.find((r) => r.id === id);
   if (!row) return;
   if (!translator.apiKey) {
-    ui.showBanner('Isi dulu Gemini API key di bar atas sebelum menerjemahkan.', 'warn');
+    showBanner('Isi dulu Gemini API key di bar atas sebelum menerjemahkan.', 'warn');
     return;
   }
   enqueue(row);
