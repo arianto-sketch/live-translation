@@ -88,6 +88,7 @@ parameter itu — latensi lebih penting daripada reasoning untuk terjemahan kali
 | `js/translator.js` | Client Gemini, resolve model, antrean serial, backoff |
 | `js/glossary.js` | Istilah custom + potongan prompt glossary |
 | `js/meeting.js` | Profil rapat: briefing konteks, disimpan dan dipakai ulang |
+| `js/summary.js` | Ringkasan rapat + action item dari transkrip yang sudah ada |
 | `js/ui.js` | Render baris, status bar, banner, export `.txt`/`.srt` |
 | `js/app.js` | Orkestrasi. Tidak ada logika render atau HTTP di sini |
 
@@ -140,6 +141,38 @@ memberi tahu keadaan mic tidak boleh justru lenyap tanpa penjelasan.
 
 Satu hal lagi yang harus dijaga: peringatan level tidak boleh menimpa banner yang lebih penting — banner punya "pemilik" supaya izin ditolak dan API key
 salah selalu menang.
+
+## Antrean paralel dengan rem global
+
+Antrean serial membuat terjemahan tertinggal jauh di belakang pembicaraan pada rapat panjang.
+Sekarang `MAX_CONCURRENT` request boleh jalan bersamaan, tapi remnya **global**: kena 429 sekali
+menyetel `pausedUntil` untuk semua jalur, bukan hanya jalur yang kena. Paralelisme yang tetap
+menembak saat kuota ketat justru memperburuk keadaan.
+
+Konsekuensinya konteks tidak bisa lagi dihitung saat diantre — terjemahan baris sebelumnya mungkin
+belum selesai. Karena itu job membawa `getContext()` yang dipanggil saat payload disusun, bukan
+array konteks yang sudah beku.
+
+Baris yang gagal tetap kembali ke **depan** antrean, jadi urutan kalimat terjaga.
+
+## Koreksi transkrip
+
+Pengenalan suara paling sering salah pada nama diri, dan terjemahan tidak bisa memperbaiki transkrip
+yang sudah salah. Klik dua kali sel sumber mengubahnya jadi `textarea`; Enter menyimpan dan
+mengantrekan ulang terjemahan baris itu, Escape membatalkan, blur menyimpan. Baris yang diubah
+ditandai `diperbaiki` pada timestamp-nya.
+
+## Ringkasan rapat
+
+Satu panggilan `translator.oneShot` di luar antrean live — ringkasan tidak boleh tersangkut di
+belakang kalimat yang sedang berjalan, dan sebaliknya. Jalur ini tetap memakai resolusi model dan
+tangga kompatibilitas payload yang sama.
+
+Promptnya menyatakan terus terang bahwa transkrip berasal dari pengenalan suara dan pasti
+mengandung salah dengar, melarang mengarang, dan meminta bagian **Perlu dikonfirmasi** untuk
+bagian yang tidak jelas — lebih berguna daripada ringkasan yang terdengar yakin atas transkrip
+yang rusak. Transkrip lebih panjang dari `SUMMARY_MAX_CHARS` dipotong dari awal, dan pemotongan itu
+diberitahukan ke model.
 
 ## Bahasa sumber
 

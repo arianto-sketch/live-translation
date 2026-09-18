@@ -164,6 +164,41 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
 .meeting-row input, .meeting-row select { width: 100%; }
 .hint { color: var(--ok); }
 
+/* ---------- Ringkasan rapat ---------- */
+
+.summary-panel {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.summary-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.summary-text {
+  margin: 0;
+  max-height: 45vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.summary-text:empty { display: none; }
+
 /* ---------- Banner ---------- */
 
 .banner {
@@ -238,6 +273,19 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
 }
 
 .ts-ghost { visibility: hidden; }
+
+.row-editor {
+  width: 100%;
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+  background: var(--bg-elev);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 4px 7px;
+}
+
+.cell-src[title] { cursor: text; }
 
 .row-interim .cell-src { color: var(--text-faint); font-style: italic; }
 .row-interim { border-bottom: 1px dashed var(--border); background: transparent; }

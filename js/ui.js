@@ -8,7 +8,8 @@ export const els = {};
 export function bindElements() {
   const ids = [
     'unsupported', 'btnToggle', 'btnToggleLabel', 'selSource', 'selTarget', 'selFont', 'inpKey',
-    'btnKeyShow', 'btnMeeting', 'btnCopy', 'btnTxt', 'btnSrt', 'btnClear',
+    'btnKeyShow', 'btnMeeting', 'btnSummary', 'btnCopy', 'btnTxt', 'btnSrt', 'btnClear',
+    'summaryPanel', 'summaryText', 'summaryStatus', 'btnSummaryCopy', 'btnSummaryMd', 'btnSummaryClose',
     'selSilence', 'meetingPanel', 'selProfile', 'inpProfileName', 'btnProfileSave',
     'btnProfileNew', 'btnProfileDelete', 'meetingHint', 'txtBriefing', 'txtGlossary', 'banner',
     'scroller', 'rows', 'interimRow', 'interimText', 'empty', 'btnJump',
@@ -91,24 +92,73 @@ function fillTargetCell(cell, row) {
   }
 }
 
+function fillSourceCell(cell, row) {
+  cell.className = 'cell cell-src';
+  cell.title = 'Klik dua kali untuk memperbaiki transkrip';
+  cell.textContent = '';
+  const ts = document.createElement('span');
+  ts.className = 'ts';
+  ts.textContent = clockTime(row.startedAt) + (row.edited ? ' · diperbaiki' : '');
+  cell.appendChild(ts);
+  cell.appendChild(document.createTextNode(row.jp));
+}
+
 function buildRowNode(row) {
   const node = document.createElement('div');
   node.className = 'row';
   node.dataset.id = row.id;
 
   const src = document.createElement('div');
-  src.className = 'cell cell-src';
-  const ts = document.createElement('span');
-  ts.className = 'ts';
-  ts.textContent = clockTime(row.startedAt);
-  src.appendChild(ts);
-  src.appendChild(document.createTextNode(row.jp));
+  fillSourceCell(src, row);
 
   const dst = document.createElement('div');
   fillTargetCell(dst, row);
 
   node.append(src, dst);
   return node;
+}
+
+/** Ganti sel sumber jadi editor. Enter menyimpan, Escape membatalkan, blur menyimpan. */
+export function beginEdit(node, row, { onSave, onCancel } = {}) {
+  const cell = node.firstElementChild;
+  if (cell.querySelector('textarea')) return;
+
+  const ts = cell.firstElementChild.cloneNode(true);
+  cell.textContent = '';
+  cell.appendChild(ts);
+
+  const area = document.createElement('textarea');
+  area.className = 'row-editor';
+  area.value = row.jp;
+  area.rows = Math.max(1, Math.ceil(row.jp.length / 48));
+  cell.appendChild(area);
+
+  let settled = false;
+  const finish = (fn, value) => {
+    if (settled) return;
+    settled = true;
+    fn(value);
+  };
+
+  area.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      finish(onSave, area.value);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      finish(onCancel);
+    }
+  });
+  area.addEventListener('blur', () => finish(onSave, area.value));
+
+  area.focus();
+  area.select();
+}
+
+/** Kembalikan sel sumber ke tampilan biasa. */
+export function updateRowSource(row) {
+  const node = els.rows.querySelector(`[data-id="${row.id}"]`);
+  if (node) fillSourceCell(node.firstElementChild, row);
 }
 
 export function appendRow(row) {
@@ -230,7 +280,17 @@ export function buildSrt(rows) {
 }
 
 export const exportTxt = (rows) => download(`transkrip-${stamp()}.txt`, buildTxt(rows), 'text/plain');
+export const exportMd = (text) => download(`ringkasan-rapat-${stamp()}.md`, text, 'text/markdown');
 export const exportSrt = (rows) => download(`transkrip-${stamp()}.srt`, buildSrt(rows), 'application/x-subrip');
+
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export async function copyAll(rows) {
   const text = buildTxt(rows);

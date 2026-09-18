@@ -8,6 +8,7 @@ import { MicLevel } from './mic-level.js';
 import { Translator } from './translator.js';
 import { getGlossary, setGlossary, parseGlossaryText, glossaryToText } from './glossary.js';
 import * as meeting from './meeting.js';
+import { summarize } from './summary.js';
 import * as ui from './ui.js';
 
 const state = {
@@ -26,6 +27,7 @@ const state = {
   bannerOwner: '',      // 'other' > 'mic' > 'lang' — peringatan ringan tidak menimpa error penting
   langHint: false,      // peringatan bahasa sumber sedang tampil
   scriptMiss: 0,        // baris beruntun yang aksaranya tidak cocok bahasa sumber
+  summaryBusy: false,
   micHint: '',          // '' | 'silent' | 'weak'
   levelSignalAt: 0,     // terakhir kali ada sinyal sama sekali
   levelOkAt: 0,         // terakhir kali levelnya layak
@@ -65,6 +67,8 @@ function init() {
 
   state.rows = store.getTranscript();
   ui.renderAll(state.rows);
+  const lastSummary = store.getSummary();
+  if (lastSummary) showSummary(lastSummary);
 
   wireControls();
 
@@ -174,6 +178,20 @@ function wireControls() {
   ui.els.btnProfileNew.addEventListener('click', () => saveProfile(''));
   ui.els.btnProfileDelete.addEventListener('click', onDeleteProfile);
 
+  ui.els.btnSummary.addEventListener('click', runSummary);
+  ui.els.btnSummaryClose.addEventListener('click', () => { ui.els.summaryPanel.hidden = true; });
+
+  ui.els.btnSummaryCopy.addEventListener('click', async () => {
+    const ok = await ui.copyText(ui.els.summaryText.textContent);
+    ui.els.btnSummaryCopy.textContent = ok ? 'Tersalin' : 'Gagal';
+    setTimeout(() => { ui.els.btnSummaryCopy.textContent = 'Salin'; }, 1800);
+  });
+
+  ui.els.btnSummaryMd.addEventListener('click', () => {
+    const text = ui.els.summaryText.textContent;
+    if (text) ui.exportMd(text);
+  });
+
   ui.els.btnCopy.addEventListener('click', async () => {
     if (!state.rows.length) return;
     const ok = await ui.copyAll(state.rows);
@@ -189,6 +207,19 @@ function wireControls() {
   ui.els.rows.addEventListener('click', (e) => {
     const id = e.target && e.target.dataset ? e.target.dataset.retry : null;
     if (id) retryRow(id);
+  });
+
+  // Klik dua kali pada teks sumber untuk memperbaiki salah dengar.
+  ui.els.rows.addEventListener('dblclick', (e) => {
+    const cell = e.target.closest && e.target.closest('.cell-src');
+    if (!cell) return;
+    const node = cell.parentElement;
+    const row = state.rows.find((r) => r.id === node.dataset.id);
+    if (!row) return;
+    ui.beginEdit(node, row, {
+      onSave: (text) => saveRowEdit(row, text),
+      onCancel: () => ui.updateRowSource(row),
+    });
   });
 
   window.addEventListener('beforeunload', () => persist(true));
@@ -264,6 +295,41 @@ function meetingHint(text) {
   ui.els.meetingHint.textContent = text;
   clearTimeout(state.hintTimer);
   state.hintTimer = setTimeout(() => { ui.els.meetingHint.textContent = ''; }, 3500);
+}
+
+/* ---------- Ringkasan rapat ---------- */
+
+function showSummary(text) {
+  ui.els.summaryPanel.hidden = false;
+  ui.els.summaryText.textContent = text;
+}
+
+async function runSummary() {
+  if (state.summaryBusy) return;
+
+  if (!translator.apiKey) {
+    showBanner('Isi dulu Gemini API key di bar atas sebelum membuat ringkasan.', 'warn');
+    return;
+  }
+
+  state.summaryBusy = true;
+  ui.els.btnSummary.disabled = true;
+  ui.els.summaryPanel.hidden = false;
+  ui.els.summaryStatus.textContent = 'menyusun ringkasan…';
+
+  try {
+    const text = await summarize(state.rows, translator);
+    showSummary(text);
+    store.setSummary(text);
+    ui.els.summaryStatus.textContent = `selesai · ${state.rows.length} baris`;
+  } catch (err) {
+    ui.els.summaryStatus.textContent = '';
+    ui.els.summaryText.textContent = '';
+    showBanner(`⚠ Ringkasan gagal: ${err.message}`, 'error');
+  } finally {
+    state.summaryBusy = false;
+    ui.els.btnSummary.disabled = false;
+  }
 }
 
 /* ---------- Bahasa ---------- */
@@ -463,6 +529,9 @@ function onClear() {
   state.segment = null;
   translator.clear();
   store.clearTranscript();
+  store.setSummary('');
+  ui.els.summaryPanel.hidden = true;
+  ui.els.summaryText.textContent = '';
   ui.renderAll(state.rows);
   ui.setInterim('');
 }
@@ -601,7 +670,33 @@ function enqueue(row) {
   row.state = 'queued';
   row.error = '';
   ui.updateRow(row);
-  translator.push({ id: row.id, text: row.jp, context: contextFor(row) });
+  translator.push({ id: row.id, text: row.jp, getContext: () => contextFor(row) });
+}
+
+/**
+ * Transkrip hasil pengenalan suara sering salah pada nama diri. Memperbaikinya
+ * di sini memperbaiki terjemahannya juga — barisnya diterjemahkan ulang.
+ */
+function saveRowEdit(row, text) {
+  const clean = String(text || '').trim();
+  if (!clean || clean === row.jp) {
+    ui.updateRowSource(row);
+    return;
+  }
+
+  row.jp = clean;
+  row.edited = true;
+  ui.updateRowSource(row);
+  persist(true);
+
+  if (translator.apiKey) {
+    enqueue(row);
+  } else {
+    row.state = 'off';
+    row.translation = '';
+    ui.updateRow(row);
+  }
+  renderStatus();
 }
 
 function retryRow(id) {

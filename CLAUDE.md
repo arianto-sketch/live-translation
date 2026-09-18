@@ -41,6 +41,7 @@ js/
   translator.js   # client Gemini + antrean + backoff
   glossary.js     # istilah custom yang tidak boleh diterjemahkan
   meeting.js      # profil rapat: briefing konteks + glossary tersimpan
+  summary.js      # ringkasan rapat + action item dari transkrip
   ui.js           # render transkrip, status, export
   app.js          # orchestration
 docs/PLAN.md
@@ -62,8 +63,11 @@ README.md
 - **Segmentasi kalimat (untuk rapat).** Hasil `final` dari Web Speech API sering terpotong di tengah kalimat. Potongan dikumpulkan dulu dan baru dikirim kalau: berakhir dengan tanda akhir kalimat (`。！？` dan titik ASCII, yang wajib sejak bahasa sumber bisa latin), panjangnya melewati `SEGMENT_MAX_CHARS`, hening melewati ambang yang dipilih user, atau user menekan Berhenti. Ambang hening bisa diatur dari UI (0,8 / 1,5 / 2,5 detik) karena mic ruangan butuh lebih longgar daripada headset. Potongan lebih pendek dari `SEGMENT_MIN_CHARS` dibuang — itu gumaman.
 - Kirim 1–2 kalimat sebelumnya **beserta terjemahannya** sebagai konteks, supaya istilah dan nama diri konsisten sepanjang rapat.
 - **Briefing rapat** (topik, nama peserta, nama produk, singkatan internal) ikut di system prompt dan bisa disimpan sebagai profil rapat yang dipakai ulang.
-- Panggilan API harus lewat satu antrean serial dengan exponential backoff pada 429/5xx. Jangan pernah membuang teks yang gagal — antrekan ulang dan tandai barisnya `⏳`.
+- Panggilan API lewat satu antrean dengan `MAX_CONCURRENT` request berjalan bersamaan (bukan serial lagi — antrean serial tertinggal jauh di rapat panjang). Exponential backoff pada 429/5xx, dan **remnya global**: kena 429 sekali berarti semua jalur menunggu, bukan hanya jalur yang kena. Jangan pernah membuang teks yang gagal — antrekan ulang di depan dan tandai barisnya `⏳`.
+- Konteks kalimat sebelumnya dihitung **saat dikirim**, bukan saat diantre, supaya terjemahan sebelumnya sudah tersedia meski antreannya paralel.
 - Terjemahan gagal permanen → baris tetap tampil dengan tombol "coba lagi", jangan hilang.
+- **Koreksi transkrip.** Klik dua kali teks sumber untuk memperbaikinya; Enter menyimpan, Escape membatalkan. Menyimpan berarti baris itu diterjemahkan ulang dan ditandai `diperbaiki`. Pengenalan suara sering salah pada nama diri, dan terjemahan tidak bisa memperbaiki transkrip yang sudah salah.
+- **Ringkasan rapat.** Tombol Ringkas mengirim seluruh transkrip dalam satu panggilan di luar antrean live (`translator.oneShot`), menghasilkan Markdown: Ringkasan, Keputusan, Action item, Perlu dikonfirmasi. Promptnya wajib memberi tahu model bahwa transkrip berasal dari pengenalan suara dan melarangnya mengarang.
 
 **Prompt ke Gemini** (garis besar, silakan rapikan)
 - System: penerjemah JA→ID (atau EN). Keluarkan **hanya** hasil terjemahan, tanpa penjelasan, tanpa romaji, tanpa tanda kutip.
@@ -80,7 +84,7 @@ Dua panel berdampingan: kiri transkrip Jepang, kanan terjemahan. Baris kiri dan 
 - Panel **Rapat**: pilih/simpan/hapus profil rapat, briefing bebas, dan glossary.
 - Status bar bawah menampilkan meter level mic saat mendengarkan, dan wajib eksplisit: `● Mendengarkan` / `⏳ Menerjemahkan` / `⚠ Rate limit — coba lagi 4s` / `✕ Mic ditolak` / `⚠ Browser tidak didukung`.
 - Auto-scroll ke bawah, tapi berhenti otomatis kalau user scroll ke atas (biar bisa baca ke belakang).
-- Tombol Copy dan Export `.txt` serta `.srt`.
+- Tombol Ringkas (panel ringkasan + Salin + export `.md`), Copy, dan Export `.txt` serta `.srt`.
 - Simpan transkrip sesi terakhir di `localStorage`, pulihkan saat refresh, sediakan tombol Clear.
 - Sesi panjang: batasi DOM, buang baris di atas 500 dari tampilan (tetap simpan di memori untuk export).
 

@@ -79,6 +79,10 @@ export function getCachedMode() {
 }
 export const setCachedMode = (m) => write(STORAGE_KEYS.MODE, m);
 
+// --- Ringkasan rapat terakhir ---
+export const getSummary = () => read(STORAGE_KEYS.SUMMARY, '') || '';
+export const setSummary = (t) => (t ? write(STORAGE_KEYS.SUMMARY, t) : remove(STORAGE_KEYS.SUMMARY));
+
 // --- Glossary ---
 export const getStoredGlossary = () => read(STORAGE_KEYS.GLOSSARY, null);
 export const setStoredGlossary = (list) => write(STORAGE_KEYS.GLOSSARY, list);
