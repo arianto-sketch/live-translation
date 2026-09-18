@@ -320,8 +320,10 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
 
 .level-fill.is-weak { background: var(--warn); }
 .level-fill.is-silent { background: var(--text-faint); }
+.level-fill.is-na { background: transparent; }
 
 .level-text { color: var(--text-faint); min-width: 8.5em; }
+.level-track { flex: 0 0 auto; }
 .level-text.is-weak { color: var(--warn); }
 
 /* ---------- Status bar ---------- */

@@ -49,6 +49,7 @@ export const CONFIG = {
   // hasil pengukuran. Nilainya hasil kompromi: cukup rendah untuk tidak
   // salah menuduh mic mati, cukup tinggi untuk menangkap "terlalu jauh".
   MIC_LEVEL_INTERVAL_MS: 120,
+  MIC_LEVEL_RETRY_MS: 1500,   // satu percobaan ulang; SpeechRecognition mungkin masih menguasai mic
   MIC_SILENT_RMS: 0.006,      // di bawah ini praktis tidak ada sinyal
   MIC_WEAK_RMS: 0.025,        // ada suara, tapi terlalu lemah untuk transkripsi andal
   MIC_GOOD_RMS: 0.08,         // level penuh pada bar

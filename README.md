@@ -86,6 +86,7 @@ Arti label pada meter:
 | `mic OK` | Level layak, transkripsi punya peluang bagus |
 | `suara lemah` | Ada suara tapi terlalu kecil — mic kemungkinan terlalu jauh; transkripsi akan meleset |
 | `mic senyap` | Tidak ada sinyal sama sekali — salah pilih perangkat, ter-mute, atau gain nol |
+| `level tidak tersedia` | Pengukur level tidak bisa membuka mic. Arahkan kursor ke meter untuk melihat alasannya. Transkripsi sendiri **tidak** terpengaruh |
 
 ### Menangkap audio Zoom / Meet / Teams
 

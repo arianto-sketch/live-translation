@@ -34,7 +34,7 @@ const state = {
 let stt = null;
 const micLevel = new MicLevel({
   onLevel: handleLevel,
-  onUnavailable: () => ui.setLevel({ visible: false }),
+  onUnavailable: handleLevelUnavailable,
 });
 const translator = new Translator({ onRowUpdate: handleRowUpdate, onStatus: handleTransStatus });
 
@@ -342,6 +342,25 @@ function hideBanner(owner = '') {
 
 const LEVEL_LABEL = { silent: 'mic senyap', weak: 'suara lemah', ok: 'mic OK' };
 
+/**
+ * Meter tidak boleh hilang tanpa penjelasan — seluruh gunanya adalah memberi tahu
+ * user keadaan mic-nya. Kalau stream pengukur tidak bisa dibuka, alasannya
+ * ditampilkan apa adanya supaya bisa dilaporkan tanpa membuka DevTools.
+ */
+function handleLevelUnavailable(reason) {
+  if (!stt || !stt.isListening) {
+    ui.setLevel({ visible: false });
+    return;
+  }
+  ui.setLevel({
+    visible: true,
+    ratio: 0,
+    grade: 'na',
+    label: 'level tidak tersedia',
+    title: `Pengukur level mic tidak bisa dibuka: ${reason}. Transkripsi sendiri tidak terpengaruh.`,
+  });
+}
+
 const MIC_HINT_TEXT = {
   silent:
     '⚠ Mikrofon tidak menangkap suara sama sekali. Cek mic mana yang dipakai Chrome ' +
@@ -459,8 +478,10 @@ function toggleListening() {
     hideBanner();
     state.micError = '';
     resetLevelTracking();
-    stt.start();
+    // Pengukur dulu: kalau Chrome menolak permintaan mic kedua, permintaan pertama
+    // yang menang. SpeechRecognition menyala tepat setelahnya, tanpa menunggu.
     micLevel.start();
+    stt.start();
   }
   updateToggleButton();
 }

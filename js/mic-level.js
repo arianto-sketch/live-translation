@@ -15,6 +15,8 @@ export class MicLevel {
   constructor({ onLevel, onUnavailable } = {}) {
     this.onLevel = onLevel || (() => {});
     this.onUnavailable = onUnavailable || (() => {});
+    this.retried = false;
+    this.retryTimer = null;
     this.stream = null;
     this.ctx = null;
     this.analyser = null;
@@ -26,7 +28,7 @@ export class MicLevel {
   async start() {
     if (this.running) return true;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.AudioContext) {
-      this.onUnavailable('unsupported');
+      this._fail('tidak didukung browser');
       return false;
     }
 
@@ -41,9 +43,22 @@ export class MicLevel {
       });
     } catch (err) {
       this.running = false;
-      // Izin mic sudah ditangani mic-stt.js; di sini cukup diam-diam menyerah
-      // supaya meter hilang, bukan memunculkan pesan error kedua.
-      this.onUnavailable(err && err.name ? err.name : 'failed');
+      const reason = (err && err.name) || 'gagal';
+
+      // Chrome bisa menolak permintaan kedua saat SpeechRecognition baru merebut
+      // mic. Coba sekali lagi setelah jeda; kalau tetap gagal, laporkan apa adanya
+      // supaya user tahu alasannya tanpa membuka DevTools.
+      if (!this.retried && reason !== 'NotAllowedError') {
+        this.retried = true;
+        this._fail(`${reason} — mencoba ulang`);
+        this.retryTimer = setTimeout(() => {
+          this.retryTimer = null;
+          this.start();
+        }, CONFIG.MIC_LEVEL_RETRY_MS);
+        return false;
+      }
+
+      this._fail(reason);
       return false;
     }
 
@@ -75,6 +90,11 @@ export class MicLevel {
 
   stop() {
     this.running = false;
+    this.retried = false;
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
@@ -87,6 +107,13 @@ export class MicLevel {
     this.buffer = null;
     this._releaseStream();
     this.onLevel({ rms: 0, peak: 0, active: false });
+  }
+
+  _fail(reason) {
+    // Jangan hilang tanpa penjelasan: seluruh gunanya modul ini adalah memberi tahu
+    // user apa yang terjadi dengan mic-nya.
+    console.warn(`[mic-level] tidak tersedia: ${reason}`);
+    this.onUnavailable(reason);
   }
 
   _releaseStream() {
