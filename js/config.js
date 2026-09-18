@@ -1,8 +1,24 @@
 // config.js — satu-satunya tempat konstanta. Ubah di sini, bukan di file lain.
 
 export const CONFIG = {
+  // --- Bahasa ---
+  // Web Speech API hanya mengenali SATU bahasa per sesi. Tidak ada mode
+  // multibahasa: kalau pembicara berganti bahasa, bahasa sumber harus diganti
+  // manual. `script` dipakai untuk mendeteksi ketidakcocokan aksara — satu-satunya
+  // pemeriksaan bahasa yang bisa diandalkan tanpa memanggil API.
+  LANGS: {
+    ja: { code: 'ja-JP', label: 'Jepang', name: 'Jepang', native: '日本語', script: 'jp' },
+    id: { code: 'id-ID', label: 'Indonesia', name: 'Bahasa Indonesia', native: 'Indonesia', script: 'latin' },
+    en: { code: 'en-US', label: 'English', name: 'English', native: 'English', script: 'latin' },
+  },
+  DEFAULT_SOURCE: 'ja',
+  // Aksara Jepang: hiragana, katakana, kanji. Dipakai dua arah — sumber Jepang
+  // tanpa aksara ini, atau sumber latin yang justru memunculkannya, sama-sama
+  // menandakan bahasa sumbernya salah pilih.
+  JP_SCRIPT_RE: /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/,
+  SCRIPT_MISMATCH_LIMIT: 3,   // baris tidak cocok berturut-turut sebelum memberi tahu
+
   // --- Speech-to-text ---
-  STT_LANG: 'ja-JP',
   STT_RESTART_DELAY_MS: 300,      // jeda sebelum restart otomatis setelah onend
   STT_RESTART_MAX_DELAY_MS: 5000, // batas atas saat restart beruntun gagal
   STT_RESTART_BURST_LIMIT: 8,     // restart cepat berturut-turut sebelum backoff
@@ -43,7 +59,9 @@ export const CONFIG = {
   // Hasil final dari Web Speech API sering terpotong di tengah kalimat. Untuk
   // rapat, potongan itu digabung dulu sampai kalimatnya utuh supaya terjemahan
   // nyambung; kalimat utuh jauh lebih penting daripada menghemat satu detik.
-  SENTENCE_END_RE: /[。．！!？?]\s*$/,   // penanda akhir kalimat Jepang
+  // Titik ASCII wajib ikut sejak bahasa sumber bisa latin; tanpa itu kalimat
+  // Indonesia dan Inggris hanya terpicu oleh timer hening, bukan oleh titiknya.
+  SENTENCE_END_RE: /[。．.！!？?]\s*$/,
   SEGMENT_SILENCE_OPTIONS: [800, 1500, 2500],
   SEGMENT_SILENCE_DEFAULT: 1500, // hening selambat ini -> kirim apa adanya
   SEGMENT_MAX_CHARS: 120,        // jangan menahan monolog panjang tanpa batas
@@ -64,10 +82,6 @@ export const CONFIG = {
   SRT_MIN_DURATION_MS: 1200,
   SRT_MAX_DURATION_MS: 7000,
 
-  TARGET_LANGS: {
-    id: { label: 'Indonesia', name: 'Bahasa Indonesia' },
-    en: { label: 'English', name: 'English' },
-  },
   DEFAULT_TARGET: 'id',
   FONT_SIZES: [14, 16, 18, 22, 26],
   DEFAULT_FONT_SIZE: 18,

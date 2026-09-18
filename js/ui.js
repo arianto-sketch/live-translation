@@ -7,12 +7,12 @@ export const els = {};
 
 export function bindElements() {
   const ids = [
-    'unsupported', 'btnToggle', 'btnToggleLabel', 'selTarget', 'selFont', 'inpKey',
+    'unsupported', 'btnToggle', 'btnToggleLabel', 'selSource', 'selTarget', 'selFont', 'inpKey',
     'btnKeyShow', 'btnMeeting', 'btnCopy', 'btnTxt', 'btnSrt', 'btnClear',
     'selSilence', 'meetingPanel', 'selProfile', 'inpProfileName', 'btnProfileSave',
     'btnProfileNew', 'btnProfileDelete', 'meetingHint', 'txtBriefing', 'txtGlossary', 'banner',
     'scroller', 'rows', 'interimRow', 'interimText', 'empty', 'btnJump',
-    'status', 'meta', 'headTarget', 'levelWrap', 'levelFill', 'levelText',
+    'status', 'meta', 'headTarget', 'headSource', 'levelWrap', 'levelFill', 'levelText',
   ];
   ids.forEach((id) => { els[id] = document.getElementById(id); });
 }

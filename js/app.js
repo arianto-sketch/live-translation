@@ -23,7 +23,9 @@ const state = {
   segmentTimer: null,
   clearArmed: false,
   hintTimer: null,
-  bannerOwner: '',      // 'mic' | 'other' — supaya peringatan level tidak menimpa error penting
+  bannerOwner: '',      // 'other' > 'mic' > 'lang' — peringatan ringan tidak menimpa error penting
+  langHint: false,      // peringatan bahasa sumber sedang tampil
+  scriptMiss: 0,        // baris beruntun yang aksaranya tidak cocok bahasa sumber
   micHint: '',          // '' | 'silent' | 'weak'
   levelSignalAt: 0,     // terakhir kali ada sinyal sama sekali
   levelOkAt: 0,         // terakhir kali levelnya layak
@@ -47,12 +49,14 @@ const isDesktopChromium = () => {
 function init() {
   ui.bindElements();
   ui.initAutoScroll();
+  buildLangOptions();
   buildFontOptions();
   buildSilenceOptions();
   applySettings();
 
   ui.els.inpKey.value = store.getApiKey();
   translator.setApiKey(ui.els.inpKey.value);
+  translator.setSource(state.settings.source);
   translator.setTarget(state.settings.target);
   refreshProfileSelect();
   const activeProfile = meeting.getActiveProfile();
@@ -72,7 +76,7 @@ function init() {
   }
 
   stt = new MicSTT({
-    lang: CONFIG.STT_LANG,
+    lang: CONFIG.LANGS[state.settings.source].code,
     onInterim: ui.setInterim,
     onFinal: handleFinal,
     onState: handleMicState,
@@ -91,6 +95,23 @@ function init() {
   renderStatus();
 }
 
+function buildLangOptions() {
+  const entries = Object.entries(CONFIG.LANGS);
+  ui.els.selSource.innerHTML = entries
+    .map(([code, l]) => `<option value="${code}">${l.native}</option>`)
+    .join('');
+  buildTargetOptions();
+}
+
+/** Bahasa target tidak boleh sama dengan sumber — menerjemahkan ke dirinya sendiri tidak masuk akal. */
+function buildTargetOptions() {
+  const { source } = state.settings;
+  ui.els.selTarget.innerHTML = Object.entries(CONFIG.LANGS)
+    .filter(([code]) => code !== source)
+    .map(([code, l]) => `<option value="${code}">${l.label}</option>`)
+    .join('');
+}
+
 function buildFontOptions() {
   ui.els.selFont.innerHTML = CONFIG.FONT_SIZES.map((s) => `<option value="${s}">${s}px</option>`).join('');
 }
@@ -103,18 +124,22 @@ function buildSilenceOptions() {
 }
 
 function applySettings() {
-  const { target, fontSize, segmentSilenceMs } = state.settings;
+  const { source, target, fontSize, segmentSilenceMs } = state.settings;
+  ui.els.selSource.value = source;
   ui.els.selTarget.value = target;
   ui.els.selFont.value = String(fontSize);
   ui.els.selSilence.value = String(segmentSilenceMs);
   document.documentElement.style.setProperty('--transcript-size', `${fontSize}px`);
-  ui.els.headTarget.textContent = `Terjemahan — ${CONFIG.TARGET_LANGS[target].label}`;
+  ui.els.headSource.textContent = `${CONFIG.LANGS[source].native} — Transkrip`;
+  ui.els.headTarget.textContent = `Terjemahan — ${CONFIG.LANGS[target].label}`;
 }
 
 /* ---------- Kontrol ---------- */
 
 function wireControls() {
   ui.els.btnToggle.addEventListener('click', toggleListening);
+
+  ui.els.selSource.addEventListener('change', (e) => onSourceChange(e.target.value));
 
   ui.els.selTarget.addEventListener('change', (e) => {
     state.settings = store.setSettings({ target: e.target.value });
@@ -241,6 +266,65 @@ function meetingHint(text) {
   state.hintTimer = setTimeout(() => { ui.els.meetingHint.textContent = ''; }, 3500);
 }
 
+/* ---------- Bahasa ---------- */
+
+function onSourceChange(source) {
+  if (!CONFIG.LANGS[source]) return;
+  let { target } = state.settings;
+  // Kalau target jadi sama dengan sumber, pindahkan ke bahasa lain yang tersedia.
+  if (target === source) target = Object.keys(CONFIG.LANGS).find((c) => c !== source);
+
+  state.settings = store.setSettings({ source, target });
+  buildTargetOptions();
+  applySettings();
+
+  translator.setSource(source);
+  translator.setTarget(target);
+  if (stt) stt.setLang(CONFIG.LANGS[source].code);
+
+  state.scriptMiss = 0;
+  clearLangHint();
+}
+
+/**
+ * Satu-satunya pemeriksaan bahasa yang bisa diandalkan tanpa memanggil API:
+ * aksara. Sumber Jepang tanpa kana/kanji, atau sumber latin yang justru
+ * memunculkan kana, berarti bahasa sumbernya salah pilih.
+ *
+ * Batasnya jujur: Indonesia dan Inggris sama-sama aksara latin, jadi salah pilih
+ * di antara keduanya TIDAK bisa dideteksi dengan cara ini.
+ */
+function checkScript(text) {
+  const source = CONFIG.LANGS[state.settings.source];
+  const hasJp = CONFIG.JP_SCRIPT_RE.test(text);
+  const mismatch = source.script === 'jp' ? !hasJp : hasJp;
+
+  if (!mismatch) {
+    state.scriptMiss = 0;
+    clearLangHint();
+    return;
+  }
+
+  state.scriptMiss += 1;
+  if (state.scriptMiss < CONFIG.SCRIPT_MISMATCH_LIMIT || state.langHint) return;
+  if (state.bannerOwner === 'other' || state.bannerOwner === 'mic') return;
+
+  state.langHint = true;
+  showBanner(
+    `⚠ Transkrip tidak terlihat seperti ${source.name}. Kalau pembicara berganti bahasa, ` +
+    'ubah <strong>Bahasa sumber</strong> di bar atas — Web Speech API hanya mengenali satu ' +
+    'bahasa per sesi, jadi tidak bisa berpindah sendiri.',
+    'warn',
+    'lang',
+  );
+}
+
+function clearLangHint() {
+  if (!state.langHint) return;
+  state.langHint = false;
+  hideBanner('lang');
+}
+
 /* ---------- Banner ---------- */
 
 function showBanner(html, kind, owner = 'other') {
@@ -298,6 +382,7 @@ function applyMicHint(hint) {
   if (hint) {
     // Jangan menimpa error yang lebih penting (izin ditolak, API key salah).
     if (state.bannerOwner === 'other') return;
+    state.langHint = false;
     showBanner(MIC_HINT_TEXT[hint], 'warn', 'mic');
   } else {
     hideBanner('mic');
@@ -477,6 +562,7 @@ function commitRow(jp, startedAt, endedAt) {
   state.rows.push(row);
   ui.appendRow(row);
   ui.setInterim('');
+  checkScript(jp);
   if (row.state === 'queued') enqueue(row);
   persist();
   renderStatus();

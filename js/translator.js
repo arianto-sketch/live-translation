@@ -26,15 +26,16 @@ export class TranslationError extends Error {
   }
 }
 
-function buildSystemPrompt(targetName) {
+function buildSystemPrompt(sourceName, targetName) {
   return [
-    `Anda adalah mesin penerjemah profesional dari bahasa Jepang ke ${targetName}.`,
+    `Anda adalah mesin penerjemah profesional dari ${sourceName} ke ${targetName}.`,
     'Aturan keluaran:',
     `- Keluarkan HANYA hasil terjemahan dalam ${targetName}. Tanpa penjelasan, tanpa romaji, tanpa furigana, tanpa tanda kutip, tanpa label apa pun.`,
     '- Jangan menambah atau mengurangi informasi, dan jangan merapikan isi pembicaraan.',
     '- Pertahankan nada bicara (formal atau kasual) sedekat mungkin dengan sumbernya.',
     '- Istilah teknis, nama produk, nama perusahaan, dan singkatan berbahasa Inggris dibiarkan apa adanya.',
     '- Angka, satuan, tanggal, dan nama diri disalin persis.',
+    `- Masukan berasal dari pengenalan suara dan bisa mengandung salah dengar. Terjemahkan apa yang paling mungkin dimaksud; jangan menambahkan catatan atau tanda tanya tentang keraguan itu.`,
     '- Kalau masukan bukan kalimat bermakna (gumaman, potongan bunyi, atau kosong), kembalikan string kosong. Jangan mengarang.',
   ].join('\n') + briefingPromptBlock() + glossaryPromptBlock();
 }
@@ -114,7 +115,8 @@ export class Translator {
     this.onRowUpdate = onRowUpdate || (() => {});
     this.onStatus = onStatus || (() => {});
     this.apiKey = '';
-    this.targetName = CONFIG.TARGET_LANGS[CONFIG.DEFAULT_TARGET].name;
+    this.sourceName = CONFIG.LANGS[CONFIG.DEFAULT_SOURCE].name;
+    this.targetName = CONFIG.LANGS[CONFIG.DEFAULT_TARGET].name;
     this.model = getCachedModel();
     this.mode = getCachedMode(); // tingkat kompatibilitas payload yang terbukti jalan
     this.queue = [];
@@ -130,8 +132,11 @@ export class Translator {
   }
 
   setTarget(code) {
-    const lang = CONFIG.TARGET_LANGS[code] || CONFIG.TARGET_LANGS[CONFIG.DEFAULT_TARGET];
-    this.targetName = lang.name;
+    this.targetName = (CONFIG.LANGS[code] || CONFIG.LANGS[CONFIG.DEFAULT_TARGET]).name;
+  }
+
+  setSource(code) {
+    this.sourceName = (CONFIG.LANGS[code] || CONFIG.LANGS[CONFIG.DEFAULT_SOURCE]).name;
   }
 
   get pending() {
@@ -239,7 +244,7 @@ export class Translator {
    *   2 = tanpa keduanya (system prompt digabung ke isi pesan)
    */
   _buildPayload(job, mode) {
-    const sys = buildSystemPrompt(this.targetName);
+    const sys = buildSystemPrompt(this.sourceName, this.targetName);
     const user = buildUserPrompt(job.text, job.context);
 
     const generationConfig = { temperature: 0.2, topP: 0.9, maxOutputTokens: 1024 };

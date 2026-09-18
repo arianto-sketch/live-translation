@@ -35,6 +35,7 @@ export const setApiKey = (v) => (v ? write(STORAGE_KEYS.API_KEY, v) : remove(STO
 
 // --- Settings ---
 const DEFAULT_SETTINGS = {
+  source: CONFIG.DEFAULT_SOURCE,
   target: CONFIG.DEFAULT_TARGET,
   fontSize: CONFIG.DEFAULT_FONT_SIZE,
   segmentSilenceMs: CONFIG.SEGMENT_SILENCE_DEFAULT,

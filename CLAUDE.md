@@ -17,11 +17,12 @@ Repo: `arianto-sketch/live-translation`
 3. **Tidak ada build step.** Tanpa npm, bundler, framework, TypeScript, atau Tailwind. `<script>` tag biasa dan ES modules native saja.
 4. **Tidak ada backend.** Semua di browser.
 5. **BYOK.** User menempel Gemini API key sendiri di UI, disimpan di `localStorage`. **Jangan pernah menulis API key ke file mana pun di repo.** Tambahkan `.env*` ke `.gitignore` sebagai pengaman.
-6. **Chrome/Edge desktop only.** Deteksi dan tampilkan peringatan di browser lain, jangan diam-diam gagal.
+6. **Satu bahasa sumber per sesi.** Bahasa sumber bisa diganti dari UI dan sesi STT di-restart, tapi tidak ada deteksi otomatis atau dua engine sekaligus — Web Speech API hanya mengenali satu bahasa per sesi. Ketidakcocokan aksara dipakai untuk memberi tahu user, bukan untuk berpindah sendiri.
+7. **Chrome/Edge desktop only.** Deteksi dan tampilkan peringatan di browser lain, jangan diam-diam gagal.
 
 ## Stack
 
-- STT: Web Speech API, `lang = 'ja-JP'`, `continuous = true`, `interimResults = true`
+- STT: Web Speech API, `continuous = true`, `interimResults = true`. Bahasa sumber bisa dipilih user (`ja-JP` / `id-ID` / `en-US`), default Jepang — **satu bahasa per sesi**, Web Speech API tidak punya mode multibahasa.
 - Terjemahan: Gemini API (Google AI Studio key), `fetch` langsung dari browser
 - Hosting: GitHub Pages dari branch `main`, root
 
@@ -52,12 +53,13 @@ README.md
 - Hasil `interim` tampil abu-abu dan terus diperbarui di baris yang sama; hasil `final` dikunci jadi baris permanen dengan timestamp.
 - `SpeechRecognition` sering berhenti sendiri saat hening. Pasang handler `onend` yang me-restart otomatis selama flag `isListening` masih true. Ini wajib, bukan opsional — tanpa ini app mati sendiri setelah ~1 menit.
 - Tangani `onerror`: `not-allowed` (izin ditolak), `no-speech`, `network`, `aborted` — masing-masing pesan berbeda, jangan digabung.
+- **Ketidakcocokan aksara.** Setelah `SCRIPT_MISMATCH_LIMIT` baris beruntun yang aksaranya tidak cocok bahasa sumber (Jepang tanpa kana/kanji, atau sumber latin yang justru memunculkan kana), tampilkan peringatan agar user mengganti bahasa sumber. Batasnya jujur: Indonesia vs Inggris sama-sama latin dan **tidak** bisa dibedakan dengan cara ini.
 - **Meter level mic.** Web Speech API tidak memberi akses ke audionya, jadi `mic-level.js` membuka stream `getUserMedia` terpisah hanya untuk mengukur level — bukan untuk transkripsi. AGC/noise suppression sengaja dimatikan supaya level yang ditampilkan jujur; AGC akan menyembunyikan gejala "mic terlalu jauh". Kalau `getUserMedia` gagal, meter menyerah diam-diam — jangan memunculkan pesan error kedua.
-- Peringatan level (`mic senyap` / `suara lemah`) tidak boleh menimpa banner yang lebih penting seperti izin mic ditolak atau API key salah.
+- Prioritas banner: error penting (izin mic ditolak, API key salah) > peringatan level mic > peringatan bahasa sumber. Yang ringan tidak boleh menimpa yang berat.
 
 **Terjemahan**
 - Hanya kirim hasil `final` ke Gemini, jangan `interim` (buang-buang kuota).
-- **Segmentasi kalimat (untuk rapat).** Hasil `final` dari Web Speech API sering terpotong di tengah kalimat. Potongan dikumpulkan dulu dan baru dikirim kalau: berakhir dengan `。！？`, panjangnya melewati `SEGMENT_MAX_CHARS`, hening melewati ambang yang dipilih user, atau user menekan Berhenti. Ambang hening bisa diatur dari UI (0,8 / 1,5 / 2,5 detik) karena mic ruangan butuh lebih longgar daripada headset. Potongan lebih pendek dari `SEGMENT_MIN_CHARS` dibuang — itu gumaman.
+- **Segmentasi kalimat (untuk rapat).** Hasil `final` dari Web Speech API sering terpotong di tengah kalimat. Potongan dikumpulkan dulu dan baru dikirim kalau: berakhir dengan tanda akhir kalimat (`。！？` dan titik ASCII, yang wajib sejak bahasa sumber bisa latin), panjangnya melewati `SEGMENT_MAX_CHARS`, hening melewati ambang yang dipilih user, atau user menekan Berhenti. Ambang hening bisa diatur dari UI (0,8 / 1,5 / 2,5 detik) karena mic ruangan butuh lebih longgar daripada headset. Potongan lebih pendek dari `SEGMENT_MIN_CHARS` dibuang — itu gumaman.
 - Kirim 1–2 kalimat sebelumnya **beserta terjemahannya** sebagai konteks, supaya istilah dan nama diri konsisten sepanjang rapat.
 - **Briefing rapat** (topik, nama peserta, nama produk, singkatan internal) ikut di system prompt dan bisa disimpan sebagai profil rapat yang dipakai ulang.
 - Panggilan API harus lewat satu antrean serial dengan exponential backoff pada 429/5xx. Jangan pernah membuang teks yang gagal — antrekan ulang dan tandai barisnya `⏳`.
@@ -74,7 +76,7 @@ README.md
 Dua panel berdampingan: kiri transkrip Jepang, kanan terjemahan. Baris kiri dan kanan sejajar per kalimat dan scroll bersamaan.
 
 - Dark mode sebagai default.
-- Bar kontrol atas: tombol Start/Stop besar, pilihan bahasa target (ID / EN), ukuran font, ambang jeda kalimat, field API key (tipe password, dengan tombol show).
+- Bar kontrol atas: tombol Start/Stop besar, pilihan bahasa sumber dan bahasa target (pilihan target selalu mengecualikan bahasa sumber), ukuran font, ambang jeda kalimat, field API key (tipe password, dengan tombol show).
 - Panel **Rapat**: pilih/simpan/hapus profil rapat, briefing bebas, dan glossary.
 - Status bar bawah menampilkan meter level mic saat mendengarkan, dan wajib eksplisit: `● Mendengarkan` / `⏳ Menerjemahkan` / `⚠ Rate limit — coba lagi 4s` / `✕ Mic ditolak` / `⚠ Browser tidak didukung`.
 - Auto-scroll ke bawah, tapi berhenti otomatis kalau user scroll ke atas (biar bisa baca ke belakang).
