@@ -22,11 +22,13 @@
       </button>
 
       <label class="field">
+        <span class="field-label">Bahasa sumber</span>
+        <select id="selSource"></select>
+      </label>
+
+      <label class="field">
         <span class="field-label">Terjemahkan ke</span>
-        <select id="selTarget">
-          <option value="id">Indonesia</option>
-          <option value="en">English</option>
-        </select>
+        <select id="selTarget"></select>
       </label>
 
       <label class="field">
@@ -91,7 +93,7 @@
 
   <main id="scroller" class="scroller">
     <div class="head-row">
-      <div class="head-cell">日本語 — Transkrip</div>
+      <div class="head-cell" id="headSource">Transkrip</div>
       <div class="head-cell" id="headTarget">Terjemahan</div>
     </div>
 

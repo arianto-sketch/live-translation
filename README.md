@@ -18,7 +18,8 @@ berdampingan dan langsung di browser. Tanpa backend, tanpa build step, tanpa fra
    lalu tempel di field **Gemini API key** di bar atas. Key disimpan di `localStorage`
    browser Anda saja — tidak pernah dikirim ke mana pun selain Google.
 
-3. Tekan **Mulai**, izinkan akses mikrofon, lalu bicara dalam bahasa Jepang.
+3. Pilih **Bahasa sumber** (Jepang / Indonesia / English) dan bahasa targetnya, tekan **Mulai**,
+   izinkan akses mikrofon, lalu bicara.
 
 Tanpa API key aplikasi tetap berguna: transkripsi Jepang jalan, kolom terjemahan
 dibiarkan kosong sampai key diisi (baris lama otomatis diterjemahkan setelah key masuk).
@@ -28,6 +29,7 @@ dibiarkan kosong sampai key diisi (baris lama otomatis diterjemahkan setelah key
 - Transkripsi live: hasil sementara abu-abu, hasil final dikunci jadi baris bertimestamp
 - Auto-restart `SpeechRecognition` + watchdog, supaya tidak mati sendiri saat hening
 - Terjemahan Gemini lewat satu antrean serial dengan exponential backoff untuk 429
+- Bahasa sumber bisa dipilih (Jepang / Indonesia / English) dan diganti di tengah sesi
 - Potongan kalimat digabung sampai utuh sebelum diterjemahkan — kualitas rapat jauh lebih baik daripada menerjemahkan per potongan
 - Ambang jeda kalimat bisa diatur: 0,8 dtk (headset), 1,5 dtk (rapat), 2,5 dtk (mic ruangan)
 - Konteks 1–2 kalimat sebelumnya **beserta terjemahannya** ikut dikirim, supaya istilah konsisten sepanjang rapat
@@ -36,6 +38,20 @@ dibiarkan kosong sampai key diisi (baris lama otomatis diterjemahkan setelah key
 - Auto-scroll yang berhenti sendiri saat Anda scroll ke atas
 - Meter level mikrofon di status bar, dengan peringatan otomatis kalau mic senyap atau suaranya terlalu lemah
 - Dark mode, ukuran font bisa diatur, semua teks antarmuka Bahasa Indonesia
+
+## Rapat campur bahasa
+
+**Web Speech API hanya mengenali satu bahasa per sesi.** Tidak ada mode multibahasa dan tidak ada
+deteksi otomatis — kalau rapat Anda berisi peserta Jepang dan tim Indonesia yang bergantian bicara,
+Anda harus mengganti **Bahasa sumber** di bar atas saat pembicaranya berganti. Kalau tidak, ucapan
+bahasa Indonesia akan ditranskrip sebagai bunyi Jepang yang tidak berarti, lalu tetap diterjemahkan.
+
+Sebagai jaring pengaman, aplikasi memeriksa aksara: setelah tiga baris beruntun yang tidak cocok
+dengan bahasa sumber, muncul peringatan agar Anda menggantinya. Batasnya jujur — **Indonesia dan
+Inggris sama-sama aksara latin**, jadi salah pilih di antara keduanya tidak bisa dideteksi.
+
+Untuk rapat yang bolak-balik sangat cepat, cara paling praktis adalah menetapkan satu bahasa yang
+paling banyak dipakai dan menerima bahwa giliran bahasa lain akan kacau.
 
 ## Dipakai untuk rapat
 

@@ -134,6 +134,23 @@ sudah ditangani `mic-stt.js`, tidak perlu pesan error kedua); dan peringatan lev
 menimpa banner yang lebih penting — banner punya "pemilik" supaya izin ditolak dan API key
 salah selalu menang.
 
+## Bahasa sumber
+
+Bahasa sumber dipilih user dan disimpan di settings; menggantinya menulis `rec.lang` lalu
+menghentikan sesi yang sedang jalan supaya handler `onend` yang sudah ada menyalakannya kembali
+dengan bahasa baru — tidak ada instance kedua, jadi tidak ada handler yang bocor.
+
+Pilihan bahasa target selalu mengecualikan bahasa sumber; kalau keduanya bentrok setelah user
+mengganti sumber, target dipindahkan otomatis.
+
+Deteksi bahasa dilakukan lewat **aksara**, bukan API: sumber Jepang tanpa kana/kanji, atau sumber
+latin yang justru memunculkan kana, dihitung sebagai ketidakcocokan. Tiga baris beruntun memicu
+peringatan. Yang tidak bisa dilakukan cara ini: membedakan Indonesia dari Inggris, karena aksaranya
+sama. Itu didokumentasikan di README daripada dipalsukan dengan heuristik kata yang rapuh.
+
+Menjalankan dua `SpeechRecognition` dengan bahasa berbeda sekaligus sengaja tidak dicoba: belum
+teruji, menggandakan pemakaian mic, dan kemungkinan besar ditolak Chrome.
+
 ## Batasan yang tidak bisa dikode
 
 Web Speech API hanya menerima **mikrofon**. `getDisplayMedia`/audio tab tidak bisa disuapkan

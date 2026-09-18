@@ -18,7 +18,7 @@ const WATCHDOG_IDLE_MS = 25000;
 export const isSTTSupported = () => Boolean(SpeechRecognition);
 
 export class MicSTT {
-  constructor({ lang = CONFIG.STT_LANG, onInterim, onFinal, onState, onError } = {}) {
+  constructor({ lang = CONFIG.LANGS[CONFIG.DEFAULT_SOURCE].code, onInterim, onFinal, onState, onError } = {}) {
     if (!SpeechRecognition) throw new Error('SpeechRecognition tidak tersedia di browser ini.');
 
     this.onInterim = onInterim || (() => {});
@@ -116,6 +116,24 @@ export class MicSTT {
       if (Date.now() - this._lastStartAt < 1000) this._burst += 1;
       this._scheduleRestart();
     };
+  }
+
+  /**
+   * Ganti bahasa pengenalan. Web Speech API membaca `lang` saat sesi dimulai,
+   * jadi sesi yang sedang jalan harus dihentikan; handler `onend` yang sudah ada
+   * akan menyalakannya kembali dengan bahasa baru.
+   */
+  setLang(code) {
+    if (!code || this.rec.lang === code) return;
+    this.rec.lang = code;
+    if (!this.isListening) return;
+    this._phraseStartAt = null;
+    try {
+      this.rec.stop();
+    } catch {
+      this.isRunning = false;
+      this._scheduleRestart();
+    }
   }
 
   start() {
