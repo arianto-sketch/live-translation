@@ -69,11 +69,16 @@ export const CONFIG = {
   SEGMENT_MIN_CHARS: 4,          // lebih pendek dari ini hampir pasti gumaman
 
   // --- Antrean & retry ---
+  MAX_CONCURRENT: 2,         // request terjemahan yang boleh jalan bersamaan
   MAX_ATTEMPTS: 5,           // percobaan per baris sebelum ditandai gagal permanen
   BACKOFF_BASE_MS: 1000,     // 1s, 2s, 4s, 8s, 16s (+ jitter)
   BACKOFF_MAX_MS: 32000,
   REQUEST_TIMEOUT_MS: 20000,
   CONTEXT_LINES: 2,          // jumlah kalimat sebelumnya yang dikirim sebagai konteks
+
+  // --- Ringkasan rapat ---
+  SUMMARY_MIN_ROWS: 3,
+  SUMMARY_MAX_CHARS: 60000,   // potong dari awal kalau transkrip lebih panjang
 
   // --- UI & penyimpanan ---
   MAX_DOM_ROWS: 500,         // baris di DOM; sisanya tetap ada di memori untuk export
@@ -96,4 +101,5 @@ export const STORAGE_KEYS = {
   MODEL: 'lt.resolvedModel',
   MODE: 'lt.payloadMode',
   MEETINGS: 'lt.meetings',
+  SUMMARY: 'lt.summary',
 };

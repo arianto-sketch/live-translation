@@ -34,6 +34,8 @@ dibiarkan kosong sampai key diisi (baris lama otomatis diterjemahkan setelah key
 - Ambang jeda kalimat bisa diatur: 0,8 dtk (headset), 1,5 dtk (rapat), 2,5 dtk (mic ruangan)
 - Konteks 1–2 kalimat sebelumnya **beserta terjemahannya** ikut dikirim, supaya istilah konsisten sepanjang rapat
 - Briefing rapat dan glossary bisa disimpan sebagai **profil rapat** yang dipakai ulang tiap minggu
+- **Ringkasan rapat + action item** dalam satu klik, bisa di-export `.md`
+- **Koreksi transkrip**: klik dua kali baris sumber, perbaiki salah dengar, terjemahannya dihitung ulang
 - Export `.txt` dan `.srt`, tombol Salin, transkrip pulih setelah refresh
 - Auto-scroll yang berhenti sendiri saat Anda scroll ke atas
 - Meter level mikrofon di status bar, dengan peringatan otomatis kalau mic senyap atau suaranya terlalu lemah
@@ -52,6 +54,19 @@ Inggris sama-sama aksara latin**, jadi salah pilih di antara keduanya tidak bisa
 
 Untuk rapat yang bolak-balik sangat cepat, cara paling praktis adalah menetapkan satu bahasa yang
 paling banyak dipakai dan menerima bahwa giliran bahasa lain akan kacau.
+
+## Setelah rapat selesai
+
+Tekan **Ringkas**. Seluruh transkrip dikirim sekali ke Gemini dan kembali sebagai Markdown berisi
+Ringkasan, Keputusan, Action item (dengan PIC dan tenggat bila disebut), serta **Perlu dikonfirmasi**
+untuk bagian yang transkripnya tidak jelas. Bisa disalin atau di-export `.md`.
+
+Promptnya memberi tahu model bahwa transkrip berasal dari pengenalan suara dan melarangnya mengarang
+keputusan, angka, atau nama yang tidak disebut — tapi ringkasan tetap hanya sebaik transkripnya.
+**Baca ulang sebelum dikirim ke klien.**
+
+Kalau ada nama yang salah dengar, perbaiki dulu: **klik dua kali** baris sumbernya, betulkan, tekan
+Enter. Baris itu diterjemahkan ulang dan ditandai `diperbaiki`. Escape membatalkan.
 
 ## Dipakai untuk rapat
 
@@ -137,6 +152,7 @@ js/
   translator.js  client Gemini + antrean serial + backoff
   glossary.js    istilah custom
   meeting.js     profil rapat: briefing + glossary tersimpan
+  summary.js     ringkasan rapat + action item
   ui.js          render, status bar, export
   app.js         orkestrasi
 docs/PLAN.md     rencana, keputusan teknis, dan isi prompt ke Gemini

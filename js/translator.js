@@ -120,7 +120,9 @@ export class Translator {
     this.model = getCachedModel();
     this.mode = getCachedMode(); // tingkat kompatibilitas payload yang terbukti jalan
     this.queue = [];
-    this.running = false;
+    this.inFlight = 0;
+    this.pausedUntil = 0;   // rem global saat kena rate limit
+    this.pumpTimer = null;
   }
 
   setApiKey(key) {
@@ -140,7 +142,7 @@ export class Translator {
   }
 
   get pending() {
-    return this.queue.length + (this.running ? 1 : 0);
+    return this.queue.length + this.inFlight;
   }
 
   push(job) {
@@ -151,6 +153,11 @@ export class Translator {
 
   clear() {
     this.queue = [];
+    this.pausedUntil = 0;
+    if (this.pumpTimer) {
+      clearTimeout(this.pumpTimer);
+      this.pumpTimer = null;
+    }
   }
 
   /** Model dipilih dari ListModels dengan key user — bukan dari hardcode ingatan. */
@@ -190,15 +197,57 @@ export class Translator {
     return picked;
   }
 
-  async _pump() {
-    if (this.running) return;
-    const job = this.queue.shift();
-    if (!job) {
-      this.onStatus({ kind: 'idle', pending: 0 });
+  /**
+   * Panggilan satu kali di luar antrean terjemahan — dipakai untuk ringkasan
+   * rapat. Tetap memakai resolusi model, tangga kompatibilitas payload, dan
+   * penanganan error yang sama, tapi tidak boleh tersangkut di belakang antrean
+   * kalimat yang sedang berjalan.
+   */
+  async oneShot({ sys, user, maxOutputTokens = 4096, temperature = 0.3 } = {}) {
+    const job = { prompts: { sys, user }, maxOutputTokens, temperature };
+    let lastErr = null;
+
+    for (let attempt = 0; attempt < CONFIG.MAX_ATTEMPTS; attempt += 1) {
+      try {
+        return await this._request(job);
+      } catch (err) {
+        lastErr = err instanceof TranslationError ? err : new TranslationError(String(err && err.message ? err.message : err));
+        if (!lastErr.retryable) throw lastErr;
+        const base = Math.min(CONFIG.BACKOFF_BASE_MS * 2 ** attempt, CONFIG.BACKOFF_MAX_MS);
+        await sleep(Math.max(lastErr.retryAfterMs || 0, base));
+      }
+    }
+    throw lastErr;
+  }
+
+  /**
+   * Beberapa request boleh jalan bersamaan supaya antrean tidak tertinggal jauh
+   * di belakang pembicaraan pada rapat panjang. Rate limit direm secara GLOBAL,
+   * bukan per jalur: kena 429 sekali berarti semua jalur menunggu, sehingga
+   * paralelisme tidak memperburuk keadaan justru saat kuota sedang ketat.
+   */
+  _pump() {
+    if (this.pumpTimer) return;
+
+    const wait = this.pausedUntil - Date.now();
+    if (wait > 0) {
+      this.pumpTimer = setTimeout(() => {
+        this.pumpTimer = null;
+        this._pump();
+      }, wait);
       return;
     }
 
-    this.running = true;
+    while (this.inFlight < CONFIG.MAX_CONCURRENT && this.queue.length) {
+      const job = this.queue.shift();
+      this.inFlight += 1;
+      this._run(job);
+    }
+
+    if (!this.inFlight && !this.queue.length) this.onStatus({ kind: 'idle', pending: 0 });
+  }
+
+  async _run(job) {
     this.onRowUpdate(job.id, { state: 'translating' });
     this.onStatus({ kind: 'translating', pending: this.pending });
 
@@ -211,25 +260,25 @@ export class Translator {
 
       if (te.retryable && job.attempt < CONFIG.MAX_ATTEMPTS) {
         const base = Math.min(CONFIG.BACKOFF_BASE_MS * 2 ** (job.attempt - 1), CONFIG.BACKOFF_MAX_MS);
-        const wait = Math.max(te.retryAfterMs || 0, base) + Math.floor(Math.random() * 400);
+        const delay = Math.max(te.retryAfterMs || 0, base) + Math.floor(Math.random() * 400);
+
+        this.pausedUntil = Math.max(this.pausedUntil, Date.now() + delay);
+        this.queue.unshift(job); // urutan kalimat dijaga: yang gagal kembali ke depan
         this.onRowUpdate(job.id, { state: 'retrying', error: te.message });
         this.onStatus({
           kind: te.code === 'rate-limit' ? 'rate-limit' : 'retrying',
-          waitMs: wait,
+          waitMs: delay,
           message: te.message,
-          pending: this.pending + 1,
+          pending: this.pending,
         });
-        this.queue.unshift(job); // antre ulang di depan — urutan kalimat dijaga
-        await sleep(wait);
       } else {
         this.onRowUpdate(job.id, { state: 'error', error: te.message });
         this.onStatus({ kind: 'error', message: te.message, pending: this.pending });
       }
     } finally {
-      this.running = false;
+      this.inFlight -= 1;
+      this._pump();
     }
-
-    this._pump();
   }
 
   /**
@@ -244,10 +293,17 @@ export class Translator {
    *   2 = tanpa keduanya (system prompt digabung ke isi pesan)
    */
   _buildPayload(job, mode) {
-    const sys = buildSystemPrompt(this.sourceName, this.targetName);
-    const user = buildUserPrompt(job.text, job.context);
+    // Job terjemahan menyusun promptnya sendiri; job satu-kali (mis. ringkasan
+    // rapat) membawa prompt jadi lewat `job.prompts`.
+    const sys = job.prompts ? job.prompts.sys : buildSystemPrompt(this.sourceName, this.targetName);
+    const context = job.getContext ? job.getContext() : job.context;
+    const user = job.prompts ? job.prompts.user : buildUserPrompt(job.text, context);
 
-    const generationConfig = { temperature: 0.2, topP: 0.9, maxOutputTokens: 1024 };
+    const generationConfig = {
+      temperature: job.temperature ?? 0.2,
+      topP: 0.9,
+      maxOutputTokens: job.maxOutputTokens ?? 1024,
+    };
     if (mode === 0) generationConfig.thinkingConfig = { thinkingBudget: 0 };
 
     const payload = {

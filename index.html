@@ -52,6 +52,7 @@
       <div class="spacer"></div>
 
       <button id="btnMeeting" class="btn btn-ghost" type="button">Rapat</button>
+      <button id="btnSummary" class="btn btn-ghost" type="button">Ringkas</button>
       <button id="btnCopy" class="btn btn-ghost" type="button">Salin</button>
       <button id="btnTxt" class="btn btn-ghost" type="button">.txt</button>
       <button id="btnSrt" class="btn btn-ghost" type="button">.srt</button>
@@ -86,6 +87,18 @@
         atau <code>istilah = padanan</code> untuk memaksa terjemahan tertentu.
       </label>
       <textarea id="txtGlossary" rows="4" spellcheck="false"></textarea>
+    </div>
+
+    <div id="summaryPanel" class="summary-panel" hidden>
+      <div class="summary-head">
+        <strong>Ringkasan rapat</strong>
+        <span id="summaryStatus" class="hint"></span>
+        <span class="spacer"></span>
+        <button id="btnSummaryCopy" class="btn btn-ghost btn-xs" type="button">Salin</button>
+        <button id="btnSummaryMd" class="btn btn-ghost btn-xs" type="button">.md</button>
+        <button id="btnSummaryClose" class="btn btn-ghost btn-xs" type="button">Tutup</button>
+      </div>
+      <pre id="summaryText" class="summary-text"></pre>
     </div>
 
     <div id="banner" class="banner" hidden></div>
