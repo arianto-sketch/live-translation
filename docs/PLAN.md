@@ -129,9 +129,16 @@ sebenarnya lemah dan justru menyembunyikan gejala yang ingin ditunjukkan.
 | < `MIC_WEAK_RMS` | `suara lemah` | setelah 15 detik tanpa level layak |
 | ≥ `MIC_WEAK_RMS` | `mic OK` | — |
 
-Dua hal yang harus dijaga: kalau `getUserMedia` gagal, meter menyerah diam-diam (izin mic
-sudah ditangani `mic-stt.js`, tidak perlu pesan error kedua); dan peringatan level tidak boleh
-menimpa banner yang lebih penting — banner punya "pemilik" supaya izin ditolak dan API key
+Urutan perebutan mic penting: stream pengukur dibuka **sebelum** `SpeechRecognition` menyala,
+karena Chrome bisa menolak permintaan kedua saat engine baru merebut perangkat. Kalau tetap
+ditolak, ada satu kali coba ulang setelah 1,5 detik.
+
+Kegagalan tidak pernah disembunyikan: meter tetap tampil dengan label `level tidak tersedia`
+dan alasannya (`NotReadableError`, `NotFoundError`, dan sebagainya) di atribut `title`, plus
+`console.warn`. Menyembunyikannya diam-diam adalah kesalahan versi pertama — fitur yang gunanya
+memberi tahu keadaan mic tidak boleh justru lenyap tanpa penjelasan.
+
+Satu hal lagi yang harus dijaga: peringatan level tidak boleh menimpa banner yang lebih penting — banner punya "pemilik" supaya izin ditolak dan API key
 salah selalu menang.
 
 ## Bahasa sumber

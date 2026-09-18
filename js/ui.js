@@ -158,14 +158,15 @@ export function setStatus(text, kind = '') {
   els.status.className = `status${kind ? ` is-${kind}` : ''}`;
 }
 
-/** Meter level mic. `grade`: 'silent' | 'weak' | 'ok'. */
-export function setLevel({ visible, ratio = 0, grade = 'silent', label = '' } = {}) {
+/** Meter level mic. `grade`: 'ok' | 'weak' | 'silent' | 'na'. */
+export function setLevel({ visible, ratio = 0, grade = 'silent', label = '', title = '' } = {}) {
   els.levelWrap.hidden = !visible;
+  els.levelWrap.title = title;
   if (!visible) return;
   els.levelFill.style.width = `${Math.round(Math.min(1, Math.max(0, ratio)) * 100)}%`;
   els.levelFill.className = `level-fill${grade === 'ok' ? '' : ` is-${grade}`}`;
   els.levelText.textContent = label;
-  els.levelText.className = `level-text${grade === 'weak' || grade === 'silent' ? ' is-weak' : ''}`;
+  els.levelText.className = `level-text${grade === 'ok' ? '' : ' is-weak'}`;
 }
 
 export function setMeta(text) {
