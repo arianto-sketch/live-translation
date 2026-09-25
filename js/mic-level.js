@@ -11,12 +11,18 @@
 
 import { CONFIG } from './config.js';
 
+function stopTracks(stream) {
+  if (!stream) return;
+  stream.getTracks().forEach((t) => t.stop());
+}
+
 export class MicLevel {
   constructor({ onLevel, onUnavailable } = {}) {
     this.onLevel = onLevel || (() => {});
     this.onUnavailable = onUnavailable || (() => {});
     this.retried = false;
     this.retryTimer = null;
+    this.gen = 0;   // token pembatalan: setiap start/stop menaikkannya
     this.stream = null;
     this.ctx = null;
     this.analyser = null;
@@ -32,9 +38,16 @@ export class MicLevel {
       return false;
     }
 
+    // `running` saja tidak cukup: Mulai → Berhenti → Mulai saat getUserMedia
+    // masih menggantung membuat dua start() sama-sama lolos, lalu yang kedua
+    // menimpa stream dan timer milik yang pertama — mic tetap menyala dan
+    // interval-nya tidak pernah dibersihkan. Generasi ini yang membatalkannya.
     this.running = true;
+    const gen = (this.gen += 1);
+    let stream = null;
+
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
@@ -62,23 +75,32 @@ export class MicLevel {
       return false;
     }
 
-    // start() bisa dibatalkan saat await di atas masih berjalan.
-    if (!this.running) {
-      this._releaseStream();
+    // Dibatalkan saat await di atas berjalan: lepaskan stream yang terlanjur
+    // didapat, jangan sentuh state milik start() yang lebih baru.
+    if (gen !== this.gen) {
+      stopTracks(stream);
       return false;
     }
 
-    this.ctx = new AudioContext();
-    if (this.ctx.state === 'suspended') {
+    const ctx = new AudioContext();
+    if (ctx.state === 'suspended') {
       try {
-        await this.ctx.resume();
+        await ctx.resume();
       } catch {
         /* lanjut saja; meter mungkin diam */
       }
     }
 
-    const source = this.ctx.createMediaStreamSource(this.stream);
-    this.analyser = this.ctx.createAnalyser();
+    if (gen !== this.gen) {
+      stopTracks(stream);
+      ctx.close().catch(() => {});
+      return false;
+    }
+
+    this.stream = stream;
+    this.ctx = ctx;
+    const source = ctx.createMediaStreamSource(stream);
+    this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 1024;
     this.analyser.smoothingTimeConstant = 0;
     source.connect(this.analyser);
@@ -90,6 +112,7 @@ export class MicLevel {
 
   stop() {
     this.running = false;
+    this.gen += 1;   // batalkan start() yang mungkin masih menggantung
     this.retried = false;
     if (this.retryTimer) {
       clearTimeout(this.retryTimer);
@@ -117,8 +140,7 @@ export class MicLevel {
   }
 
   _releaseStream() {
-    if (!this.stream) return;
-    this.stream.getTracks().forEach((t) => t.stop());
+    stopTracks(this.stream);
     this.stream = null;
   }
 
