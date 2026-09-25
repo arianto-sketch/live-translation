@@ -26,6 +26,7 @@ const state = {
   hintTimer: null,
   bannerOwner: '',      // 'other' > 'mic' > 'lang' — peringatan ringan tidak menimpa error penting
   langHint: false,      // peringatan bahasa sumber sedang tampil
+  wantLevel: false,     // user menekan Mulai; meter relevan meski stt belum menyala
   scriptMiss: 0,        // baris beruntun yang aksaranya tidak cocok bahasa sumber
   summaryBusy: false,
   micHint: '',          // '' | 'silent' | 'weak'
@@ -323,9 +324,12 @@ async function runSummary() {
     store.setSummary(text);
     ui.els.summaryStatus.textContent = `selesai · ${state.rows.length} baris`;
   } catch (err) {
-    ui.els.summaryStatus.textContent = '';
-    ui.els.summaryText.textContent = '';
-    showBanner(`⚠ Ringkasan gagal: ${err.message}`, 'error');
+    // Ringkasan sebelumnya tetap dipertahankan — percobaan yang gagal tidak
+    // boleh menghapus hasil yang sudah ada.
+    const had = Boolean(ui.els.summaryText.textContent);
+    ui.els.summaryStatus.textContent = had ? 'percobaan terakhir gagal' : '';
+    if (!had) ui.els.summaryPanel.hidden = true;
+    showBanner(`⚠ Ringkasan gagal: ${escapeHtml(err.message)}`, 'error');
   } finally {
     state.summaryBusy = false;
     ui.els.btnSummary.disabled = false;
@@ -336,6 +340,9 @@ async function runSummary() {
 
 function onSourceChange(source) {
   if (!CONFIG.LANGS[source]) return;
+  // Potongan yang masih tertahan masih berbahasa lama — kirim dulu, jangan
+  // sampai tersambung dengan hasil pertama bahasa baru.
+  flushSegment();
   let { target } = state.settings;
   // Kalau target jadi sama dengan sumber, pindahkan ke bahasa lain yang tersedia.
   if (target === source) target = Object.keys(CONFIG.LANGS).find((c) => c !== source);
@@ -414,7 +421,10 @@ const LEVEL_LABEL = { silent: 'mic senyap', weak: 'suara lemah', ok: 'mic OK' };
  * ditampilkan apa adanya supaya bisa dilaporkan tanpa membuka DevTools.
  */
 function handleLevelUnavailable(reason) {
-  if (!stt || !stt.isListening) {
+  // Sengaja memeriksa niat user, bukan stt.isListening: pengukur dibuka lebih
+  // dulu, jadi kegagalan sinkron (browser tanpa AudioContext, halaman non-secure)
+  // tiba sebelum SpeechRecognition sempat menyala.
+  if (!state.wantLevel) {
     ui.setLevel({ visible: false });
     return;
   }
@@ -507,7 +517,7 @@ async function onApiKeyChange() {
     state.rows.filter((r) => r.state === 'off').forEach((r) => enqueue(r));
   } catch (err) {
     ui.setMeta('');
-    showBanner(`⚠ API key bermasalah: ${err.message}. Ambil key baru di Google AI Studio lalu tempel ulang.`, 'error');
+    showBanner(`⚠ API key bermasalah: ${escapeHtml(err.message)}. Ambil key baru di Google AI Studio lalu tempel ulang.`, 'error');
   }
   renderStatus();
 }
@@ -541,11 +551,13 @@ function toggleListening() {
   if (stt.isListening) {
     flushSegment();
     stt.stop();
+    state.wantLevel = false;
     micLevel.stop();
     resetLevelTracking();
   } else {
     hideBanner();
     state.micError = '';
+    state.wantLevel = true;
     resetLevelTracking();
     // Pengukur dulu: kalau Chrome menolak permintaan mic kedua, permintaan pertama
     // yang menang. SpeechRecognition menyala tepat setelahnya, tanpa menunggu.
@@ -576,6 +588,7 @@ function handleMicState(s) {
 function handleMicError(code, info = {}) {
   if (info.fatal) {
     state.micError = code;
+    state.wantLevel = false;
     micLevel.stop();
     resetLevelTracking();
     updateToggleButton();
@@ -608,8 +621,12 @@ function handleFinal({ text, startedAt, endedAt }) {
   clearTimeout(state.segmentTimer);
 
   const buf = state.segment;
+  // Jepang ditulis tanpa spasi, bahasa latin tidak. Menyambung potongan tanpa
+  // pemisah akan melahirkan "halo semuanyakita mulai rapat" — rusak di transkrip,
+  // di prompt Gemini, dan di export.
+  const sep = CONFIG.LANGS[state.settings.source].script === 'jp' ? '' : ' ';
   state.segment = {
-    text: buf ? `${buf.text}${clean}` : clean,
+    text: buf ? `${buf.text}${sep}${clean}` : clean,
     startedAt: buf ? buf.startedAt : startedAt,
     endedAt: endedAt || Date.now(),
   };
@@ -667,10 +684,13 @@ function contextFor(row) {
 }
 
 function enqueue(row) {
+  // Tiap pengiriman punya generasi sendiri. Dengan request paralel, hasil dari
+  // teks lama bisa mendarat setelah baris dikoreksi — generasi basi dibuang.
+  row.gen = (row.gen || 0) + 1;
   row.state = 'queued';
   row.error = '';
   ui.updateRow(row);
-  translator.push({ id: row.id, text: row.jp, getContext: () => contextFor(row) });
+  translator.push({ id: row.id, gen: row.gen, text: row.jp, getContext: () => contextFor(row) });
 }
 
 /**
@@ -710,9 +730,10 @@ function retryRow(id) {
   renderStatus();
 }
 
-function handleRowUpdate(id, patch) {
+function handleRowUpdate(id, patch, gen) {
   const row = state.rows.find((r) => r.id === id);
   if (!row) return;
+  if (gen !== undefined && gen !== (row.gen || 0)) return; // hasil dari teks lama
   Object.assign(row, patch);
   ui.updateRow(row);
   if (patch.state === 'done' || patch.state === 'error') persist();
