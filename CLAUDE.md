@@ -60,11 +60,14 @@ README.md
 
 **Terjemahan**
 - Hanya kirim hasil `final` ke Gemini, jangan `interim` (buang-buang kuota).
-- **Segmentasi kalimat (untuk rapat).** Hasil `final` dari Web Speech API sering terpotong di tengah kalimat. Potongan dikumpulkan dulu dan baru dikirim kalau: berakhir dengan tanda akhir kalimat (`。！？` dan titik ASCII, yang wajib sejak bahasa sumber bisa latin), panjangnya melewati `SEGMENT_MAX_CHARS`, hening melewati ambang yang dipilih user, atau user menekan Berhenti. Ambang hening bisa diatur dari UI (0,8 / 1,5 / 2,5 detik) karena mic ruangan butuh lebih longgar daripada headset. Potongan lebih pendek dari `SEGMENT_MIN_CHARS` dibuang — itu gumaman.
+- **Segmentasi kalimat (untuk rapat).** Hasil `final` dari Web Speech API sering terpotong di tengah kalimat. Potongan dikumpulkan dulu dan baru dikirim kalau: berakhir dengan tanda akhir kalimat (`。！？` dan titik ASCII, yang wajib sejak bahasa sumber bisa latin), panjangnya melewati `SEGMENT_MAX_CHARS`, hening melewati ambang yang dipilih user, atau user menekan Berhenti. Ambang hening bisa diatur dari UI (0,8 / 1,5 / 2,5 detik) karena mic ruangan butuh lebih longgar daripada headset. Potongan lebih pendek dari `SEGMENT_MIN_CHARS` dibuang — itu gumaman. **Pemisah antarpotongan ikut bahasa sumber**: Jepang disambung tanpa spasi, bahasa latin dengan spasi.
 - Kirim 1–2 kalimat sebelumnya **beserta terjemahannya** sebagai konteks, supaya istilah dan nama diri konsisten sepanjang rapat.
 - **Briefing rapat** (topik, nama peserta, nama produk, singkatan internal) ikut di system prompt dan bisa disimpan sebagai profil rapat yang dipakai ulang.
 - Panggilan API lewat satu antrean dengan `MAX_CONCURRENT` request berjalan bersamaan (bukan serial lagi — antrean serial tertinggal jauh di rapat panjang). Exponential backoff pada 429/5xx, dan **remnya global**: kena 429 sekali berarti semua jalur menunggu, bukan hanya jalur yang kena. Jangan pernah membuang teks yang gagal — antrekan ulang di depan dan tandai barisnya `⏳`.
 - Konteks kalimat sebelumnya dihitung **saat dikirim**, bukan saat diantre, supaya terjemahan sebelumnya sudah tersedia meski antreannya paralel.
+- Dengan request paralel ada dua jebakan yang harus dijaga: setiap pengiriman membawa **generasi baris**, supaya hasil dari teks lama tidak menimpa baris yang sudah dikoreksi; dan `clear()` menaikkan **epoch**, supaya job yang terlanjur terbang tidak mengantre ulang ke antrean yang sudah dikosongkan maupun menyalakan lagi rem rate limit.
+- Tangga kompatibilitas payload hanya boleh naik satu tingkat per kegagalan: dua 400 yang datang bersamaan tidak boleh melompati tingkat di antaranya.
+- `oneShot` (ringkasan) menghormati rem global dua arah — ikut menunggu saat antrean live kena rate limit, dan 429-nya sendiri ikut mengerem antrean.
 - Terjemahan gagal permanen → baris tetap tampil dengan tombol "coba lagi", jangan hilang.
 - **Koreksi transkrip.** Klik dua kali teks sumber untuk memperbaikinya; Enter menyimpan, Escape membatalkan. Menyimpan berarti baris itu diterjemahkan ulang dan ditandai `diperbaiki`. Pengenalan suara sering salah pada nama diri, dan terjemahan tidak bisa memperbaiki transkrip yang sudah salah.
 - **Ringkasan rapat.** Tombol Ringkas mengirim seluruh transkrip dalam satu panggilan di luar antrean live (`translator.oneShot`), menghasilkan Markdown: Ringkasan, Keputusan, Action item, Perlu dikonfirmasi. Promptnya wajib memberi tahu model bahwa transkrip berasal dari pengenalan suara dan melarangnya mengarang.
@@ -92,7 +95,7 @@ Dua panel berdampingan: kiri transkrip Jepang, kanan terjemahan. Baris kiri dan 
 
 - Vanilla JS modern (ES2020+), `const`/`let`, async/await. Tanpa jQuery.
 - Tiap file punya satu tanggung jawab; jangan tumpuk semuanya di `app.js`.
-- Jangan `alert()`. Semua feedback lewat status bar atau banner inline.
+- Jangan `alert()`. Semua feedback lewat status bar atau banner inline. Banner memakai `innerHTML`, jadi teks yang berasal dari respons API **wajib** lewat `escapeHtml` dulu.
 - Semua string UI dalam Bahasa Indonesia.
 - Tidak ada dependency dari CDN kecuali benar-benar perlu.
 - Commit kecil dan deskriptif, format `feat:` / `fix:` / `docs:`.

@@ -155,6 +155,17 @@ array konteks yang sudah beku.
 
 Baris yang gagal tetap kembali ke **depan** antrean, jadi urutan kalimat terjaga.
 
+Paralelisme menambah tiga jebakan yang tidak ada pada antrean serial, semuanya ditutup:
+
+| Jebakan | Penjagaan |
+|---|---|
+| Hasil dari teks lama mendarat setelah baris dikoreksi | tiap pengiriman membawa **generasi baris**; generasi basi dibuang |
+| `clear()` tidak bisa membatalkan job yang sudah terbang | **epoch** dinaikkan; job epoch lama tidak mengantre ulang dan tidak menyalakan rem |
+| Dua 400 bersamaan menaikkan tingkat kompatibilitas dua kali | tingkat dibandingkan dengan yang dipakai request itu sebelum dinaikkan |
+
+`oneShot` untuk ringkasan berbagi rem yang sama dua arah: ikut menunggu saat antrean live
+kena rate limit, dan 429-nya sendiri ikut mengerem antrean.
+
 ## Koreksi transkrip
 
 Pengenalan suara paling sering salah pada nama diri, dan terjemahan tidak bisa memperbaiki transkrip

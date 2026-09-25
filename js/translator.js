@@ -123,6 +123,7 @@ export class Translator {
     this.inFlight = 0;
     this.pausedUntil = 0;   // rem global saat kena rate limit
     this.pumpTimer = null;
+    this.epoch = 0;         // dinaikkan oleh clear(); job dari epoch lama dibuang
   }
 
   setApiKey(key) {
@@ -146,13 +147,17 @@ export class Translator {
   }
 
   push(job) {
-    this.queue.push({ attempt: 0, ...job });
-    this.onRowUpdate(job.id, { state: 'queued' });
+    this.queue.push({ attempt: 0, epoch: this.epoch, ...job });
+    this.onRowUpdate(job.id, { state: 'queued' }, job.gen);
     this._pump();
   }
 
   clear() {
     this.queue = [];
+    // Job yang sudah terbang tidak bisa dibatalkan, tapi hasilnya bisa diabaikan:
+    // tanpa ini, jalur retry-nya mengantre ulang ke antrean yang sudah dikosongkan
+    // dan menyalakan lagi rem rate limit di atas transkrip kosong.
+    this.epoch += 1;
     this.pausedUntil = 0;
     if (this.pumpTimer) {
       clearTimeout(this.pumpTimer);
@@ -208,13 +213,20 @@ export class Translator {
     let lastErr = null;
 
     for (let attempt = 0; attempt < CONFIG.MAX_ATTEMPTS; attempt += 1) {
+      // Rem global berlaku dua arah: panggilan ini ikut menunggu kalau antrean
+      // live sedang kena rate limit, dan 429-nya sendiri ikut mengerem antrean.
+      const brake = this.pausedUntil - Date.now();
+      if (brake > 0) await sleep(brake);
+
       try {
         return await this._request(job);
       } catch (err) {
         lastErr = err instanceof TranslationError ? err : new TranslationError(String(err && err.message ? err.message : err));
         if (!lastErr.retryable) throw lastErr;
         const base = Math.min(CONFIG.BACKOFF_BASE_MS * 2 ** attempt, CONFIG.BACKOFF_MAX_MS);
-        await sleep(Math.max(lastErr.retryAfterMs || 0, base));
+        const delay = Math.max(lastErr.retryAfterMs || 0, base);
+        if (lastErr.code === 'rate-limit') this.pausedUntil = Math.max(this.pausedUntil, Date.now() + delay);
+        await sleep(delay);
       }
     }
     throw lastErr;
@@ -248,13 +260,15 @@ export class Translator {
   }
 
   async _run(job) {
-    this.onRowUpdate(job.id, { state: 'translating' });
+    this.onRowUpdate(job.id, { state: 'translating' }, job.gen);
     this.onStatus({ kind: 'translating', pending: this.pending });
 
     try {
       const text = await this._request(job);
-      this.onRowUpdate(job.id, { state: 'done', translation: text, error: '' });
+      if (job.epoch !== this.epoch) return;
+      this.onRowUpdate(job.id, { state: 'done', translation: text, error: '' }, job.gen);
     } catch (err) {
+      if (job.epoch !== this.epoch) return;
       const te = err instanceof TranslationError ? err : new TranslationError(String(err && err.message ? err.message : err));
       job.attempt += 1;
 
@@ -264,7 +278,7 @@ export class Translator {
 
         this.pausedUntil = Math.max(this.pausedUntil, Date.now() + delay);
         this.queue.unshift(job); // urutan kalimat dijaga: yang gagal kembali ke depan
-        this.onRowUpdate(job.id, { state: 'retrying', error: te.message });
+        this.onRowUpdate(job.id, { state: 'retrying', error: te.message }, job.gen);
         this.onStatus({
           kind: te.code === 'rate-limit' ? 'rate-limit' : 'retrying',
           waitMs: delay,
@@ -272,7 +286,7 @@ export class Translator {
           pending: this.pending,
         });
       } else {
-        this.onRowUpdate(job.id, { state: 'error', error: te.message });
+        this.onRowUpdate(job.id, { state: 'error', error: te.message }, job.gen);
         this.onStatus({ kind: 'error', message: te.message, pending: this.pending });
       }
     } finally {
@@ -317,12 +331,13 @@ export class Translator {
   async _request(job, depth = 0) {
     if (!this.apiKey) throw new TranslationError('API key belum diisi', { code: 'no-key' });
     const model = await this.resolveModel();
+    const modeUsed = this.mode;
 
     const url = `${CONFIG.GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
     const { res, body } = await fetchJSON(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(this._buildPayload(job, this.mode)),
+      body: JSON.stringify(this._buildPayload(job, modeUsed)),
     });
 
     if (!res.ok) {
@@ -337,11 +352,15 @@ export class Translator {
         return this._request(job, depth + 1);
       }
 
-      // 400 lain → turunkan payload satu tingkat dan coba lagi.
-      if (res.status === 400 && err.code !== 'bad-key' && this.mode < MAX_COMPAT_MODE && depth < 3) {
-        this.mode += 1;
-        setCachedMode(this.mode);
-        return this._request(job, depth + 1);
+      // 400 lain → turunkan payload satu tingkat dan coba lagi. Dengan request
+      // paralel, dua kegagalan bersamaan tidak boleh menaikkan tingkat dua kali
+      // dan melewati tingkat di antaranya.
+      if (res.status === 400 && err.code !== 'bad-key' && depth < 3) {
+        if (this.mode === modeUsed && this.mode < MAX_COMPAT_MODE) {
+          this.mode += 1;
+          setCachedMode(this.mode);
+        }
+        if (this.mode !== modeUsed) return this._request(job, depth + 1);
       }
 
       throw err;
