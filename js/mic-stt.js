@@ -108,6 +108,12 @@ export class MicSTT {
 
     rec.onend = () => {
       this.isRunning = false;
+      // Kalimat yang terputus saat engine mati tidak boleh menyumbangkan waktu
+      // mulainya ke kalimat berikutnya — timestamp barisnya jadi salah dan cue
+      // .srt bisa mulai sebelum cue sebelumnya. Teks interim-nya juga harus
+      // dibersihkan, kalau tidak tulisan abu-abu itu menetap di layar.
+      this._phraseStartAt = null;
+      this.onInterim('');
       if (!this.isListening) {
         this.onState('stopped');
         return;

@@ -20,6 +20,7 @@ const state = {
   countdownTimer: null,
   countdownUntil: 0,
   saveTimer: null,
+  storageWarned: false,
   segment: null,       // potongan kalimat yang sedang dikumpulkan
   segmentTimer: null,
   clearArmed: false,
@@ -68,6 +69,9 @@ function init() {
 
   state.rows = store.getTranscript();
   ui.renderAll(state.rows);
+  // Baris yang terjemahannya terputus saat halaman dimuat ulang dipulihkan
+  // sebagai `error` oleh storage; kalau API key ada, langsung coba lagi.
+  if (translator.apiKey) state.rows.filter((r) => r.state === 'error').forEach(enqueue);
   const lastSummary = store.getSummary();
   if (lastSummary) showSummary(lastSummary);
 
@@ -279,6 +283,17 @@ function saveProfile(id) {
     briefing: ui.els.txtBriefing.value,
     glossaryText: ui.els.txtGlossary.value,
   });
+
+  if (!saved) {
+    meetingHint('');
+    showBanner(
+      '⚠ Profil rapat gagal disimpan — penyimpanan browser penuh atau diblokir. ' +
+      'Briefing yang sedang terisi tetap dipakai untuk sesi ini.',
+      'warn',
+    );
+    return;
+  }
+
   refreshProfileSelect();
   meetingHint(`Profil "${saved.name}" tersimpan — ${list.length} istilah glossary.`);
 }
@@ -561,7 +576,7 @@ function toggleListening() {
     resetLevelTracking();
     // Pengukur dulu: kalau Chrome menolak permintaan mic kedua, permintaan pertama
     // yang menang. SpeechRecognition menyala tepat setelahnya, tanpa menunggu.
-    micLevel.start();
+    micLevel.start().catch(() => {});
     stt.start();
   }
   updateToggleButton();
@@ -802,14 +817,30 @@ function persist(immediate = false) {
   if (immediate) {
     clearTimeout(state.saveTimer);
     state.saveTimer = null;
-    store.setTranscript(state.rows);
+    reportPersist(store.setTranscript(state.rows));
     return;
   }
   if (state.saveTimer) return;
   state.saveTimer = setTimeout(() => {
     state.saveTimer = null;
-    store.setTranscript(state.rows);
+    reportPersist(store.setTranscript(state.rows));
   }, CONFIG.SAVE_DEBOUNCE_MS);
+}
+
+/**
+ * Penyimpanan yang berhenti bekerja diam-diam lebih berbahaya daripada yang
+ * gagal berisik: user mengira transkripnya aman, lalu refresh memunculkan
+ * potongan lama. Beri tahu sekali per sesi.
+ */
+function reportPersist(okSaved) {
+  if (okSaved || state.storageWarned) return;
+  state.storageWarned = true;
+  showBanner(
+    '⚠ Transkrip tidak bisa lagi disimpan — penyimpanan browser penuh. ' +
+    'Sesi ini tetap jalan, tapi <strong>refresh akan kehilangan transkripnya</strong>. ' +
+    'Export ke .txt sekarang, lalu tekan Bersihkan untuk melanjutkan.',
+    'warn',
+  );
 }
 
 init();

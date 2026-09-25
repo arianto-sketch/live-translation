@@ -202,6 +202,19 @@ sama. Itu didokumentasikan di README daripada dipalsukan dengan heuristik kata y
 Menjalankan dua `SpeechRecognition` dengan bahasa berbeda sekaligus sengaja tidak dicoba: belum
 teruji, menggandakan pemakaian mic, dan kemungkinan besar ditolak Chrome.
 
+## Ketahanan terhadap kegagalan penyimpanan dan pembatalan
+
+Tiga kelas bug yang muncul dari review modul lama, semuanya soal "gagal diam-diam":
+
+| Kelas | Penjagaan |
+|---|---|
+| `start()` yang masih menggantung tidak bisa dibatalkan flag boolean | `MicLevel` memakai token generasi; start yang dibatalkan melepaskan stream-nya sendiri dan tidak menyentuh state milik start yang lebih baru |
+| Transkrip dipulihkan dengan state yang hanya bermakna saat sesi berjalan | `queued`/`translating`/`retrying` dinormalkan jadi `error` saat dibaca, jadi tombol "coba lagi" muncul; dengan API key, baris itu langsung diantre ulang |
+| `localStorage` penuh berarti penyimpanan berhenti tanpa tanda | `setTranscript` menghapus entri lama dulu (menimpa tetap butuh ruang dua salinan), mencoba potongan makin kecil, lalu mengembalikan `false` dan user diberi tahu sekali per sesi |
+
+Pola yang sama berlaku untuk `saveProfile`: melaporkan sukses dengan membaca ulang `localStorage`
+membuat kegagalan quota tidak terlihat, jadi fungsinya mengembalikan profilnya sendiri atau `null`.
+
 ## Batasan yang tidak bisa dikode
 
 Web Speech API hanya menerima **mikrofon**. `getDisplayMedia`/audio tab tidak bisa disuapkan

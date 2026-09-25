@@ -53,17 +53,37 @@ export function setSettings(patch) {
 }
 
 // --- Transkrip ---
+// State yang hanya bermakna selama sesi berjalan. Tanpa dinormalkan, baris yang
+// tersimpan saat terjemahannya masih berjalan akan tersangkut di "⏳ menerjemahkan…"
+// selamanya setelah refresh — dan tanpa tombol "coba lagi", karena tombol itu
+// hanya muncul pada state `error`.
+const VOLATILE_STATES = new Set(['queued', 'translating', 'retrying']);
+
 export function getTranscript() {
   const rows = read(STORAGE_KEYS.TRANSCRIPT, []);
-  return Array.isArray(rows) ? rows : [];
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r) => (
+    r && VOLATILE_STATES.has(r.state)
+      ? { ...r, state: 'error', error: 'Terputus saat halaman dimuat ulang' }
+      : r
+  ));
 }
 
+/** Kembalikan true kalau berhasil tersimpan. False = penyimpanan penuh/diblokir. */
 export function setTranscript(rows) {
   const trimmed = rows.slice(-CONFIG.MAX_STORED_ROWS);
-  if (!write(STORAGE_KEYS.TRANSCRIPT, trimmed)) {
-    // Kalau quota penuh, coba simpan separuh terakhir daripada kehilangan semuanya.
-    write(STORAGE_KEYS.TRANSCRIPT, trimmed.slice(-Math.floor(CONFIG.MAX_STORED_ROWS / 4)));
+  if (write(STORAGE_KEYS.TRANSCRIPT, trimmed)) return true;
+
+  // Quota penuh. Entri lama harus DIHAPUS dulu — menimpanya tetap butuh ruang
+  // untuk dua salinan — lalu coba potongan yang makin kecil daripada berhenti
+  // menyimpan sama sekali.
+  remove(STORAGE_KEYS.TRANSCRIPT);
+  for (const part of [2, 4, 8, 16]) {
+    const slice = trimmed.slice(-Math.max(1, Math.floor(CONFIG.MAX_STORED_ROWS / part)));
+    if (write(STORAGE_KEYS.TRANSCRIPT, slice)) return true;
+    remove(STORAGE_KEYS.TRANSCRIPT);
   }
+  return false;
 }
 
 export const clearTranscript = () => remove(STORAGE_KEYS.TRANSCRIPT);

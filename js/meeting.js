@@ -18,11 +18,13 @@ function read() {
   }
 }
 
+/** true kalau benar-benar tersimpan. */
 function write(data) {
   try {
     localStorage.setItem(KEY, JSON.stringify(data));
+    return true;
   } catch {
-    /* quota penuh — profil tidak tersimpan, aplikasi tetap jalan */
+    return false; // quota penuh / mode privat
   }
 }
 
@@ -40,7 +42,11 @@ export function setActiveProfile(id) {
   return getActiveProfile();
 }
 
-/** Simpan profil. Tanpa id -> bikin baru dan langsung dijadikan aktif. */
+/**
+ * Simpan profil. Tanpa id -> bikin baru dan langsung dijadikan aktif.
+ * Mengembalikan profilnya, atau null kalau penyimpanan gagal — jangan melaporkan
+ * sukses dengan membaca ulang localStorage, karena kegagalan quota jadi tak terlihat.
+ */
 export function saveProfile({ id, name, briefing, glossaryText }) {
   const data = read();
   const clean = {
@@ -50,18 +56,18 @@ export function saveProfile({ id, name, briefing, glossaryText }) {
     updatedAt: Date.now(),
   };
 
+  let profile;
   const existing = id ? data.profiles.find((p) => p.id === id) : null;
   if (existing) {
     Object.assign(existing, clean);
-    data.activeId = existing.id;
+    profile = existing;
   } else {
-    const profile = { id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, ...clean };
+    profile = { id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, ...clean };
     data.profiles.push(profile);
-    data.activeId = profile.id;
   }
+  data.activeId = profile.id;
 
-  write(data);
-  return getActiveProfile();
+  return write(data) ? profile : null;
 }
 
 export function deleteProfile(id) {
@@ -71,6 +77,8 @@ export function deleteProfile(id) {
   write(data);
   return data.profiles;
 }
+
+export { write as _write };
 
 /** Potongan prompt dari briefing profil aktif. String kosong kalau tidak ada. */
 export function briefingPromptBlock() {
