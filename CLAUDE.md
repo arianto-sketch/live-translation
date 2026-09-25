@@ -112,7 +112,31 @@ Kerjakan bertahap dan berhenti minta review di tiap akhir fase. **Jangan lompat 
 
 ## Testing
 
-Tidak ada test runner. Verifikasi manual, dan setelah tiap fase jalankan checklist ini:
+Ada harness otomatis di `tests/` — **bukan bagian dari aplikasi**. Aplikasinya
+tetap tanpa build step dan tanpa dependensi; harness-nya hidup terpisah dan hanya
+dipakai saat mengubah kode. Lihat `tests/README.md`.
+
+```bash
+npm install --no-save playwright-core     # sekali saja
+node tests/make-fixtures.mjs
+tests/run.sh
+```
+
+`SpeechRecognition` diganti implementasi tiruan dan panggilan Gemini dicegat, jadi
+tidak ada mikrofon maupun kuota yang terpakai. Konsekuensinya: **perilaku
+`SpeechRecognition` asli di Chrome tidak pernah teruji di sana**.
+
+Dua aturan saat menambah test:
+
+1. Test regresi wajib dibuktikan **gagal di kode sebelum perbaikan** —
+   `BASE=<url-kode-lama> node tests/<suite>.test.cjs`. Yang lulus di kedua versi
+   tidak membuktikan apa pun. Contoh nyata: versi pertama uji kebocoran stream mic
+   lulus juga di kode lama, karena perangkat audio palsu menjawab terlalu cepat
+   untuk memicu balapannya; baru setelah diberi penundaan buatan bug-nya muncul.
+2. Harness tidak menggantikan checklist manual di bawah — jalankan tetap setiap
+   selesai mengubah alur mikrofon.
+
+Checklist manual:
 
 - [ ] `python3 -m http.server 8000` lalu buka `http://localhost:8000` (Web Speech butuh secure context — `file://` tidak jalan)
 - [ ] Tolak izin mic → pesan jelas

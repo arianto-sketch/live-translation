@@ -4,6 +4,11 @@
 *.key
 secrets.json
 
+# Harness test — dependensi dan berkas audio yang dihasilkan
+node_modules/
+package-lock.json
+tests/fixtures/*.wav
+
 # OS / editor
 .DS_Store
 Thumbs.db

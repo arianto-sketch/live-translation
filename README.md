@@ -159,6 +159,17 @@ docs/PLAN.md     rencana, keputusan teknis, dan isi prompt ke Gemini
 CLAUDE.md        konteks project
 ```
 
+## Test
+
+```bash
+npm install --no-save playwright-core
+node tests/make-fixtures.mjs
+tests/run.sh
+```
+
+Harness terpisah di `tests/` — aplikasinya sendiri tetap tanpa dependensi dan tanpa
+build step. Detail dan aturan menambah test ada di `tests/README.md`.
+
 ## Deploy
 
 GitHub Pages dari branch `main`, folder `/ (root)`. Tidak ada langkah build.
