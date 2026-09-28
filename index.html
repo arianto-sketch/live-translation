@@ -3,6 +3,23 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <!--
+    Aplikasi ini memegang API key orang lain di localStorage dan tidak memuat satu
+    pun script pihak ketiga. CSP di bawah mengunci keadaan itu: kalau suatu saat ada
+    yang menambahkan CDN atau script inline, halamannya akan menolak memuatnya
+    alih-alih diam-diam memberi script itu akses ke key tersebut. `connect-src`
+    membatasi tujuan pengiriman data ke satu host: Gemini.
+  -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'none';
+    script-src 'self';
+    style-src 'self';
+    img-src 'self' data:;
+    connect-src https://generativelanguage.googleapis.com;
+    base-uri 'none';
+    form-action 'none'">
+  <meta name="referrer" content="no-referrer">
   <title>Live Translation — Jepang → Indonesia</title>
   <meta name="description" content="Transkripsi mikrofon bahasa Jepang dan terjemahan langsung, berjalan sepenuhnya di browser.">
   <link rel="stylesheet" href="css/style.css">

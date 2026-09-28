@@ -135,6 +135,14 @@ mendapat 404 — cukup ubah daftar preferensi kalau ingin model lain.
 
 ## Keamanan
 
+API key dikirim ke Google lewat header `x-goog-api-key`, bukan query string — query
+string ikut tercatat di log proxy dan appliance TLS-inspection perusahaan.
+
+Halaman memasang CSP ketat: `default-src 'none'`, script hanya dari origin sendiri, dan
+`connect-src` hanya ke `generativelanguage.googleapis.com`. Artinya tidak ada script
+pihak ketiga yang bisa dimuat untuk membaca API key Anda dari `localStorage`, dan tidak
+ada data yang bisa dikirim ke host lain.
+
 API key **tidak pernah** ditulis ke file mana pun di repo ini. `.env*` sudah ada di
 `.gitignore` sebagai pengaman. Karena ini aplikasi statis tanpa backend, key berada di
 browser pengguna masing-masing — jangan pakai key berbayar di komputer bersama.

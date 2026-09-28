@@ -126,6 +126,17 @@ export class Translator {
     this.epoch = 0;         // dinaikkan oleh clear(); job dari epoch lama dibuang
   }
 
+  /**
+   * API key dikirim lewat header, BUKAN query string `?key=`. Query string ikut
+   * tercatat di log proxy, appliance TLS-inspection perusahaan, dan bisa dibaca
+   * ekstensi browser yang melihat URL permintaan; header tidak. Google menerima
+   * keduanya, dan preflight CORS untuk header ini di-cache satu jam sehingga
+   * biaya tambahannya praktis nol.
+   */
+  _authHeaders() {
+    return { 'x-goog-api-key': this.apiKey };
+  }
+
   setApiKey(key) {
     if (key !== this.apiKey) {
       this.apiKey = key || '';
@@ -170,10 +181,10 @@ export class Translator {
     if (this.model && !force) return this.model;
     if (!this.apiKey) throw new TranslationError('API key belum diisi', { code: 'no-key' });
 
-    const url = `${CONFIG.GEMINI_API_BASE}/models?key=${encodeURIComponent(this.apiKey)}&pageSize=200`;
+    const url = `${CONFIG.GEMINI_API_BASE}/models?pageSize=200`;
     let list = [];
     try {
-      const { res, body } = await fetchJSON(url);
+      const { res, body } = await fetchJSON(url, { headers: this._authHeaders() });
       if (!res.ok) throw this._httpError(res, body);
       list = Array.isArray(body && body.models) ? body.models : [];
     } catch (err) {
@@ -333,10 +344,10 @@ export class Translator {
     const model = await this.resolveModel();
     const modeUsed = this.mode;
 
-    const url = `${CONFIG.GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+    const url = `${CONFIG.GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent`;
     const { res, body } = await fetchJSON(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...this._authHeaders() },
       body: JSON.stringify(this._buildPayload(job, modeUsed)),
     });
 
