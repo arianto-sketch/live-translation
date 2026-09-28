@@ -9,6 +9,8 @@ import { Translator } from './translator.js';
 import { getGlossary, setGlossary, parseGlossaryText, glossaryToText } from './glossary.js';
 import * as meeting from './meeting.js';
 import { summarize } from './summary.js';
+// Diimpor di awal: modul ini mulai mencatat pelanggaran CSP sejak halaman dimuat.
+import { runDiagnostics, formatReport } from './diagnostics.js';
 import * as ui from './ui.js';
 
 const state = {
@@ -30,6 +32,8 @@ const state = {
   wantLevel: false,     // user menekan Mulai; meter relevan meski stt belum menyala
   scriptMiss: 0,        // baris beruntun yang aksaranya tidak cocok bahasa sumber
   summaryBusy: false,
+  diagBusy: false,
+  diagResults: [],
   micHint: '',          // '' | 'silent' | 'weak'
   levelSignalAt: 0,     // terakhir kali ada sinyal sama sekali
   levelOkAt: 0,         // terakhir kali levelnya layak
@@ -183,6 +187,18 @@ function wireControls() {
   ui.els.btnProfileNew.addEventListener('click', () => saveProfile(''));
   ui.els.btnProfileDelete.addEventListener('click', onDeleteProfile);
 
+  ui.els.btnDiag.addEventListener('click', () => {
+    ui.els.diagPanel.hidden = !ui.els.diagPanel.hidden;
+  });
+  ui.els.btnDiagClose.addEventListener('click', () => { ui.els.diagPanel.hidden = true; });
+  ui.els.btnDiagRun.addEventListener('click', runDiag);
+  ui.els.btnDiagCopy.addEventListener('click', async () => {
+    if (!state.diagResults.length) return;
+    const okCopied = await ui.copyText(formatReport(state.diagResults));
+    ui.els.btnDiagCopy.textContent = okCopied ? 'Tersalin' : 'Gagal';
+    setTimeout(() => { ui.els.btnDiagCopy.textContent = 'Salin hasil'; }, 1800);
+  });
+
   ui.els.btnSummary.addEventListener('click', runSummary);
   ui.els.btnSummaryClose.addEventListener('click', () => { ui.els.summaryPanel.hidden = true; });
 
@@ -311,6 +327,42 @@ function meetingHint(text) {
   ui.els.meetingHint.textContent = text;
   clearTimeout(state.hintTimer);
   state.hintTimer = setTimeout(() => { ui.els.meetingHint.textContent = ''; }, 3500);
+}
+
+/* ---------- Diagnosa ---------- */
+
+async function runDiag() {
+  if (state.diagBusy) return;
+  state.diagBusy = true;
+  ui.els.btnDiagRun.disabled = true;
+  ui.els.diagStatus.textContent = '';
+  ui.els.diagStatus.className = 'hint';
+  state.diagResults = [];
+
+  try {
+    state.diagResults = await runDiagnostics({
+      translator,
+      listening: Boolean(stt && stt.isListening),
+      lang: CONFIG.LANGS[state.settings.source].code,
+      onProgress: (name, done) => {
+        ui.els.diagStatus.textContent = name === 'Mikrofon & level suara'
+          ? 'bicara sekarang — mengukur mikrofon…'
+          : `memeriksa: ${name}…`;
+        ui.renderDiagnostics([...done, { name, status: 'pending', detail: 'memeriksa…' }]);
+      },
+    });
+    ui.renderDiagnostics(state.diagResults);
+    const bad = state.diagResults.filter((r) => r.status === 'fail').length;
+    const warnCount = state.diagResults.filter((r) => r.status === 'warn').length;
+    ui.els.diagStatus.textContent = bad
+      ? `${bad} gagal, ${warnCount} peringatan`
+      : warnCount ? `${warnCount} peringatan` : 'semua baik';
+    // Warna mengikuti isi kabarnya — peringatan tidak boleh tampil hijau.
+    ui.els.diagStatus.className = `hint${bad ? ' hint-fail' : warnCount ? ' hint-warn' : ''}`;
+  } finally {
+    state.diagBusy = false;
+    ui.els.btnDiagRun.disabled = false;
+  }
 }
 
 /* ---------- Ringkasan rapat ---------- */
@@ -805,6 +857,7 @@ function renderStatus() {
 
   const bits = [];
   if (state.rows.length) bits.push(`${state.rows.length} baris`);
+  bits.push(`v${CONFIG.APP_VERSION}`);
   if (!translator.apiKey) bits.push('API key belum diisi — terjemahan mati');
   const model = store.getCachedModel();
   if (model && translator.apiKey) bits.push(`model: ${model}`);

@@ -10,6 +10,7 @@ export function bindElements() {
     'unsupported', 'btnToggle', 'btnToggleLabel', 'selSource', 'selTarget', 'selFont', 'inpKey',
     'btnKeyShow', 'btnMeeting', 'btnSummary', 'btnCopy', 'btnTxt', 'btnSrt', 'btnClear',
     'summaryPanel', 'summaryText', 'summaryStatus', 'btnSummaryCopy', 'btnSummaryMd', 'btnSummaryClose',
+    'btnDiag', 'diagPanel', 'diagStatus', 'diagList', 'btnDiagRun', 'btnDiagCopy', 'btnDiagClose',
     'selSilence', 'meetingPanel', 'selProfile', 'inpProfileName', 'btnProfileSave',
     'btnProfileNew', 'btnProfileDelete', 'meetingHint', 'txtBriefing', 'txtGlossary', 'banner',
     'scroller', 'rows', 'interimRow', 'interimText', 'empty', 'btnJump',
@@ -198,6 +199,30 @@ export function setInterim(text) {
   if (has) {
     els.empty.hidden = true;
     scrollToBottom();
+  }
+}
+
+/* ---------- Diagnosa ---------- */
+
+const DIAG_MARK = { ok: '✓', warn: '⚠', fail: '✕', skip: '–', pending: '…' };
+
+/** Render daftar hasil diagnosa. Semua teks lewat textContent — detail bisa berisi nama perangkat. */
+export function renderDiagnostics(results) {
+  els.diagList.textContent = '';
+  for (const r of results) {
+    const li = document.createElement('li');
+    li.className = `diag-${r.status}`;
+    const mark = document.createElement('span');
+    mark.className = 'diag-mark';
+    mark.textContent = DIAG_MARK[r.status] || '?';
+    const name = document.createElement('span');
+    name.className = 'diag-name';
+    name.textContent = r.name;
+    const detail = document.createElement('span');
+    detail.className = 'diag-detail';
+    detail.textContent = r.detail;
+    li.append(mark, name, detail);
+    els.diagList.appendChild(li);
   }
 }
 

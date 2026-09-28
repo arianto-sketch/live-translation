@@ -69,6 +69,7 @@
       <div class="spacer"></div>
 
       <button id="btnMeeting" class="btn btn-ghost" type="button">Rapat</button>
+      <button id="btnDiag" class="btn btn-ghost" type="button">Diagnosa</button>
       <button id="btnSummary" class="btn btn-ghost" type="button">Ringkas</button>
       <button id="btnCopy" class="btn btn-ghost" type="button">Salin</button>
       <button id="btnTxt" class="btn btn-ghost" type="button">.txt</button>
@@ -104,6 +105,22 @@
         atau <code>istilah = padanan</code> untuk memaksa terjemahan tertentu.
       </label>
       <textarea id="txtGlossary" rows="4" spellcheck="false"></textarea>
+    </div>
+
+    <div id="diagPanel" class="summary-panel" hidden>
+      <div class="summary-head">
+        <strong>Diagnosa sistem</strong>
+        <span id="diagStatus" class="hint"></span>
+        <span class="spacer"></span>
+        <button id="btnDiagRun" class="btn btn-primary btn-xs" type="button">Jalankan</button>
+        <button id="btnDiagCopy" class="btn btn-ghost btn-xs" type="button">Salin hasil</button>
+        <button id="btnDiagClose" class="btn btn-ghost btn-xs" type="button">Tutup</button>
+      </div>
+      <p class="diag-intro">
+        Memeriksa mikrofon, engine pengenalan suara, dan koneksi Gemini di browser ini sendiri.
+        <strong>Bicaralah selama pengukuran mikrofon</strong> (3 detik). Hasilnya tidak memuat API key.
+      </p>
+      <ul id="diagList" class="diag-list"></ul>
     </div>
 
     <div id="summaryPanel" class="summary-panel" hidden>

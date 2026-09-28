@@ -1,6 +1,11 @@
 // config.js — satu-satunya tempat konstanta. Ubah di sini, bukan di file lain.
 
 export const CONFIG = {
+  // Naikkan setiap kali merge ke main. Ditampilkan di status bar dan di hasil
+  // Diagnosa, supaya user bisa memastikan deploy terbaru sudah benar-benar live
+  // tanpa menebak dari cache browser.
+  APP_VERSION: '2026.09.28',
+
   // --- Bahasa ---
   // Web Speech API hanya mengenali SATU bahasa per sesi. Tidak ada mode
   // multibahasa: kalau pembicara berganti bahasa, bahasa sumber harus diganti
@@ -75,6 +80,10 @@ export const CONFIG = {
   BACKOFF_MAX_MS: 32000,
   REQUEST_TIMEOUT_MS: 20000,
   CONTEXT_LINES: 2,          // jumlah kalimat sebelumnya yang dikirim sebagai konteks
+
+  // --- Diagnosa ---
+  DIAG_MIC_SAMPLE_MS: 3000,   // jendela ukur level; user diminta bicara selama itu
+  DIAG_STT_TIMEOUT_MS: 4000,  // batas tunggu engine pengenalan suara menyala
 
   // --- Ringkasan rapat ---
   SUMMARY_MIN_ROWS: 3,
