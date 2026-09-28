@@ -43,6 +43,7 @@ membuat host itu bisa dijangkau lewat `page.route` lebih dulu.
 | `review-fixes` | Regresi untuk temuan review: pemisah kata latin, hasil basi, pembatalan antrean |
 | `robustness` | Kebocoran stream mic, state basi setelah engine mati, kegagalan `localStorage` |
 | `csp` | CSP benar-benar menolak script inline, script CDN, dan koneksi ke host selain Gemini |
+| `diagnostics` | Tombol Diagnosa: status tiap pemeriksaan sesuai keadaan, laporan tersalin tanpa API key, satu kegagalan tidak menghentikan sisanya |
 
 ## Cara kerjanya
 

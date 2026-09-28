@@ -1,5 +1,9 @@
 # Live Translation
 
+**Versi saat ini: `2026.09.28`** — tampil juga di pojok kanan bawah aplikasi. Kalau angkanya
+berbeda, browser Anda masih memuat versi lama: tunggu deployment selesai, lalu hard refresh
+(Ctrl+Shift+R).
+
 Transkripsi mikrofon bahasa **Jepang** → terjemahan **Indonesia / Inggris**, tampil
 berdampingan dan langsung di browser. Tanpa backend, tanpa build step, tanpa framework.
 
@@ -54,6 +58,17 @@ Inggris sama-sama aksara latin**, jadi salah pilih di antara keduanya tidak bisa
 
 Untuk rapat yang bolak-balik sangat cepat, cara paling praktis adalah menetapkan satu bahasa yang
 paling banyak dipakai dan menerima bahwa giliran bahasa lain akan kacau.
+
+## Diagnosa
+
+Tombol **Diagnosa** memeriksa sembilan hal di browser Anda sendiri dalam satu klik: versi
+aplikasi, browser, konteks aman, izin mikrofon, level suara mikrofon (bicaralah selama 3 detik
+pengukuran), engine pengenalan suara, penyimpanan browser, koneksi Gemini, dan pelanggaran
+Content Security Policy.
+
+Ini yang tidak bisa dilakukan harness di `tests/` — di sana mikrofon dan engine pengenalan
+suaranya tiruan. Kalau ada yang bermasalah, tekan **Salin hasil** dan kirimkan teksnya;
+laporannya tidak memuat API key.
 
 ## Setelah rapat selesai
 

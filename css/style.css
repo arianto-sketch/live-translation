@@ -163,6 +163,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
 .meeting-row .field { flex: 1 1 180px; }
 .meeting-row input, .meeting-row select { width: 100%; }
 .hint { color: var(--ok); }
+.hint-warn { color: var(--warn); }
+.hint-fail { color: #ff8888; }
 
 /* ---------- Ringkasan rapat ---------- */
 
@@ -198,6 +200,40 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
 }
 
 .summary-text:empty { display: none; }
+
+/* ---------- Diagnosa ---------- */
+
+.diag-intro { margin: 0; font-size: 12.5px; color: var(--text-dim); }
+.diag-intro strong { color: var(--text); }
+
+.diag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+
+.diag-list li {
+  display: grid;
+  grid-template-columns: 1.4em 13em 1fr;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 13px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--bg-elev);
+}
+
+.diag-mark { font-weight: 700; text-align: center; }
+.diag-name { color: var(--text); }
+.diag-detail { color: var(--text-dim); overflow-wrap: anywhere; }
+
+.diag-ok .diag-mark { color: var(--ok); }
+.diag-warn .diag-mark { color: var(--warn); }
+.diag-fail .diag-mark { color: #ff8888; }
+.diag-fail .diag-detail { color: #ffcdcd; }
+.diag-skip .diag-mark, .diag-skip .diag-detail { color: var(--text-faint); }
+.diag-pending .diag-mark { color: var(--accent); }
+
+@media (max-width: 720px) {
+  .diag-list li { grid-template-columns: 1.4em 1fr; }
+  .diag-detail { grid-column: 2; }
+}
 
 /* ---------- Banner ---------- */
 

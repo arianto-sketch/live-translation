@@ -43,6 +43,7 @@ js/
   glossary.js     # istilah custom yang tidak boleh diterjemahkan
   meeting.js      # profil rapat: briefing konteks + glossary tersimpan
   summary.js      # ringkasan rapat + action item dari transkrip
+  diagnostics.js  # pemeriksaan sistem di browser user sendiri
   ui.js           # render transkrip, status, export
   app.js          # orchestration
 docs/PLAN.md
@@ -89,6 +90,8 @@ Dua panel berdampingan: kiri transkrip Jepang, kanan terjemahan. Baris kiri dan 
 - Status bar bawah menampilkan meter level mic saat mendengarkan, dan wajib eksplisit: `● Mendengarkan` / `⏳ Menerjemahkan` / `⚠ Rate limit — coba lagi 4s` / `✕ Mic ditolak` / `⚠ Browser tidak didukung`.
 - Auto-scroll ke bawah, tapi berhenti otomatis kalau user scroll ke atas (biar bisa baca ke belakang).
 - Tombol Ringkas (panel ringkasan + Salin + export `.md`), Copy, dan Export `.txt` serta `.srt`.
+- Tombol **Diagnosa**: sembilan pemeriksaan di browser user sendiri, hasilnya bisa disalin. Laporan yang disalin **tidak boleh** memuat API key. Satu pemeriksaan yang gagal tidak boleh menghentikan sisanya, dan pengukuran mic dilewati saat sedang mendengarkan supaya tidak bentrok dengan sesi aktif.
+- `CONFIG.APP_VERSION` tampil di status bar dan di Diagnosa. **Naikkan setiap merge ke `main`**, dan samakan dengan angka di bagian atas `README.md` — itu satu-satunya cara user bisa memastikan deploy terbaru sudah live tanpa menebak dari cache browser.
 - Simpan transkrip sesi terakhir di `localStorage`, pulihkan saat refresh, sediakan tombol Clear. State yang hanya bermakna selama sesi (`queued`/`translating`/`retrying`) **wajib dinormalkan jadi `error`** saat dipulihkan, kalau tidak barisnya tersangkut di `⏳` selamanya tanpa tombol "coba lagi"; kalau API key ada, baris itu langsung diantre ulang.
 - Penyimpanan yang penuh tidak boleh gagal diam-diam. `setTranscript` mengembalikan `false`, dan user diberi tahu sekali per sesi bahwa refresh akan kehilangan transkrip.
 - `saveProfile` mengembalikan profilnya atau `null`; jangan melaporkan sukses dengan membaca ulang `localStorage` — kegagalan quota jadi tak terlihat.
@@ -136,6 +139,9 @@ Dua aturan saat menambah test:
    untuk memicu balapannya; baru setelah diberi penundaan buatan bug-nya muncul.
 2. Harness tidak menggantikan checklist manual di bawah — jalankan tetap setiap
    selesai mengubah alur mikrofon.
+
+Harness tidak bisa menguji mic dan engine pengenalan suara sungguhan — itu tugas tombol
+**Diagnosa** di aplikasi, yang dijalankan di browser user sendiri.
 
 Checklist manual:
 
