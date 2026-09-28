@@ -24,6 +24,11 @@ tests/run.sh
 salinan kode lama untuk memastikan sebuah test benar-benar gagal di sana.
 Test regresi yang lulus di kode sebelum perbaikan tidak membuktikan apa pun.
 
+Jebakan yang sudah dua kali terjadi di sini: **pastikan yang memblokir memang kode
+Anda, bukan lingkungan ujinya.** Versi pertama suite `csp` "lulus" di kode tanpa CSP
+sama sekali, karena host probe-nya diblokir proxy jaringan, bukan oleh CSP. Perbaikannya
+membuat host itu bisa dijangkau lewat `page.route` lebih dulu.
+
 ## Isi
 
 | Suite | Yang diuji |
@@ -37,6 +42,7 @@ Test regresi yang lulus di kode sebelum perbaikan tidak membuktikan apa pun.
 | `edit-queue` | Koreksi transkrip dan antrean paralel dengan rem rate limit global |
 | `review-fixes` | Regresi untuk temuan review: pemisah kata latin, hasil basi, pembatalan antrean |
 | `robustness` | Kebocoran stream mic, state basi setelah engine mati, kegagalan `localStorage` |
+| `csp` | CSP benar-benar menolak script inline, script CDN, dan koneksi ke host selain Gemini |
 
 ## Cara kerjanya
 

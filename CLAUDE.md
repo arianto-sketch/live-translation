@@ -16,9 +16,10 @@ Repo: `arianto-sketch/live-translation`
 2. **Tidak ada label pembicara.** Sudah disadari dan diterima. Jangan tambahkan diarization.
 3. **Tidak ada build step.** Tanpa npm, bundler, framework, TypeScript, atau Tailwind. `<script>` tag biasa dan ES modules native saja.
 4. **Tidak ada backend.** Semua di browser.
-5. **BYOK.** User menempel Gemini API key sendiri di UI, disimpan di `localStorage`. **Jangan pernah menulis API key ke file mana pun di repo.** Tambahkan `.env*` ke `.gitignore` sebagai pengaman.
-6. **Satu bahasa sumber per sesi.** Bahasa sumber bisa diganti dari UI dan sesi STT di-restart, tapi tidak ada deteksi otomatis atau dua engine sekaligus — Web Speech API hanya mengenali satu bahasa per sesi. Ketidakcocokan aksara dipakai untuk memberi tahu user, bukan untuk berpindah sendiri.
-7. **Chrome/Edge desktop only.** Deteksi dan tampilkan peringatan di browser lain, jangan diam-diam gagal.
+5. **BYOK.** User menempel Gemini API key sendiri di UI, disimpan di `localStorage`. **Jangan pernah menulis API key ke file mana pun di repo.** Tambahkan `.env*` ke `.gitignore` sebagai pengaman. Key dikirim lewat header `x-goog-api-key`, **bukan** query string `?key=` — query string ikut tercatat di log proxy dan appliance TLS-inspection, header tidak.
+6. **CSP ketat di `index.html`.** `default-src 'none'`, `script-src 'self'`, `connect-src` hanya ke Gemini. Aplikasi ini memegang API key orang lain dan tidak memuat satu pun script pihak ketiga; CSP mengunci keadaan itu, jadi penambahan CDN atau script inline akan ditolak halaman alih-alih diam-diam mendapat akses ke key tersebut. Menambah host tujuan berarti mengubah `connect-src` secara sadar.
+7. **Satu bahasa sumber per sesi.** Bahasa sumber bisa diganti dari UI dan sesi STT di-restart, tapi tidak ada deteksi otomatis atau dua engine sekaligus — Web Speech API hanya mengenali satu bahasa per sesi. Ketidakcocokan aksara dipakai untuk memberi tahu user, bukan untuk berpindah sendiri.
+8. **Chrome/Edge desktop only.** Deteksi dan tampilkan peringatan di browser lain, jangan diam-diam gagal.
 
 ## Stack
 
@@ -99,7 +100,7 @@ Dua panel berdampingan: kiri transkrip Jepang, kanan terjemahan. Baris kiri dan 
 - Tiap file punya satu tanggung jawab; jangan tumpuk semuanya di `app.js`.
 - Jangan `alert()`. Semua feedback lewat status bar atau banner inline. Banner memakai `innerHTML`, jadi teks yang berasal dari respons API **wajib** lewat `escapeHtml` dulu.
 - Semua string UI dalam Bahasa Indonesia.
-- Tidak ada dependency dari CDN kecuali benar-benar perlu.
+- Tidak ada dependency dari CDN. Bukan lagi soal selera: CSP akan menolaknya, dan itu disengaja.
 - Commit kecil dan deskriptif, format `feat:` / `fix:` / `docs:`.
 
 ## Urutan pengerjaan

@@ -14,8 +14,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   const ctx = await b.newContext();
   await ctx.addInitScript(FAKE);
   const bodies = [];
+  const authHeaders = [];
+  const urls = [];
   await ctx.route('**://generativelanguage.googleapis.com/**', async (route) => {
     const url = route.request().url();
+    urls.push(url);
+    authHeaders.push(route.request().headers());
     if (url.includes('/models?')) return route.fulfill({ status:200, contentType:'application/json',
       body: JSON.stringify({ models:[{ name:'models/gemini-2.5-flash-lite', supportedGenerationMethods:['generateContent'] }] }) });
     const body = JSON.parse(route.request().postData()||'{}');
@@ -49,6 +53,9 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   await sleep(1500);
 
   check('dua request terkirim', bodies.length===2, String(bodies.length));
+  check('API key dikirim lewat header, bukan query string',
+    authHeaders.every((h) => h['x-goog-api-key'] === 'K') && urls.every((u) => !u.includes('key=')),
+    urls[0] ? urls[0].split('?')[1] || '(tanpa query)' : '');
   const sys = bodies[1].systemInstruction.parts[0].text;
   const user = bodies[1].contents[0].parts[0].text;
 
